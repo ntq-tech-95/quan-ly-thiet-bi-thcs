@@ -17,6 +17,10 @@
 /.next/
 /out/
 
+# local database & desktop builds
+/data/
+/dist-desktop/
+
 # production
 /build
 
