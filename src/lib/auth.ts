@@ -34,13 +34,12 @@ export async function getCurrentUser(): Promise<User | null> {
   const payload = verifySession(token);
   if (!payload) return null;
 
-  const db = getDb();
-  const row = db
-    .prepare(
-      `SELECT id, username, full_name, email, role, department, phone, created_at
-       FROM users WHERE id = ?`
-    )
-    .get(payload.uid) as User | undefined;
+  const db = await getDb();
+  const row = await db.queryOne<User>(
+    `SELECT id, username, full_name, email, role, department, phone, created_at
+     FROM users WHERE id = ?`,
+    [payload.uid]
+  );
 
   return row ?? null;
 }

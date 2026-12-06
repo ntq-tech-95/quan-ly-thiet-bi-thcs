@@ -6,16 +6,20 @@ export async function GET() {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
 
-  const db = getDb();
-  const categories = db
-    .prepare(
-      `SELECT c.*, COUNT(e.id) as equipment_count
-       FROM categories c
-       LEFT JOIN equipments e ON e.category_id = c.id
-       GROUP BY c.id
-       ORDER BY c.id ASC`
-    )
-    .all();
+  const db = await getDb();
+  const rows = await db.queryAll<Record<string, unknown>>(
+    `SELECT c.id, c.name, c.code, c.description, c.color, COUNT(e.id) as equipment_count
+     FROM categories c
+     LEFT JOIN equipments e ON e.category_id = c.id
+     GROUP BY c.id, c.name, c.code, c.description, c.color
+     ORDER BY c.id ASC`
+  );
+
+  const categories = rows.map((r) => ({
+    ...r,
+    id: Number(r.id),
+    equipment_count: Number(r.equipment_count),
+  }));
 
   return NextResponse.json({ categories });
 }
@@ -38,21 +42,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Thiếu tên hoặc mã bộ môn" }, { status: 400 });
     }
 
-    const db = getDb();
-    const res = db
-      .prepare(
-        "INSERT INTO categories (name, code, description, color) VALUES (?, ?, ?, ?)"
-      )
-      .run(name, code, description, color);
+    const db = await getDb();
+    const newId = await db.insertReturningId(
+      "INSERT INTO categories (name, code, description, color) VALUES (?, ?, ?, ?)",
+      [name, code, description, color]
+    );
 
-    const created = db
-      .prepare("SELECT * FROM categories WHERE id = ?")
-      .get(res.lastInsertRowid);
-
+    const created = await db.queryOne("SELECT * FROM categories WHERE id = ?", [newId]);
     return NextResponse.json({ category: created }, { status: 201 });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "";
-    if (msg.includes("UNIQUE")) {
+    if (msg.includes("UNIQUE") || msg.includes("duplicate key")) {
       return NextResponse.json({ error: "Mã bộ môn đã tồn tại" }, { status: 409 });
     }
     return NextResponse.json({ error: "Không thể tạo bộ môn" }, { status: 500 });

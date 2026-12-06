@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import * as XLSX from "xlsx";
-import { getDb } from "@/lib/db";
+import { nowTimestamp, withTransaction } from "@/lib/db";
 import { canManageInventory, getCurrentUser } from "@/lib/auth";
 
 function normalizeKey(s: string): string {
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
   if (!user) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
   if (!canManageInventory(user.role)) {
     return NextResponse.json(
-      { error: "Chỉ Cán bộ thiết bị hoặc Ban giám hiệu mới được nhập Excel" },
+      { error: "Chỉ Cán bộ thiết bị hoặc Quản trị mới được nhập Excel" },
       { status: 403 }
     );
   }
@@ -53,7 +53,10 @@ export async function POST(request: Request) {
     const formData = await request.formData();
     const file = formData.get("file");
     if (!file || !(file instanceof File)) {
-      return NextResponse.json({ error: "Vui lòng chọn tệp Excel (.xlsx, .xls) hoặc .csv" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Vui lòng chọn tệp Excel (.xlsx, .xls) hoặc .csv" },
+        { status: 400 }
+      );
     }
 
     const arrayBuffer = await file.arrayBuffer();
@@ -69,41 +72,40 @@ export async function POST(request: Request) {
     );
 
     if (rows.length === 0) {
-      return NextResponse.json({ error: "Không tìm thấy dòng thiết bị nào trong tệp" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Không tìm thấy dòng thiết bị nào trong tệp" },
+        { status: 400 }
+      );
     }
 
-    const db = getDb();
-    const categories = db.prepare("SELECT id, name, code FROM categories").all() as Array<{
-      id: number;
-      name: string;
-      code: string;
-    }>;
-
-    const findOrCreateCategory = (rawCat: string): number => {
-      const label = rawCat.trim() || "Thiết bị dùng chung";
-      const norm = normalizeKey(label);
-      const found = categories.find(
-        (c) => normalizeKey(c.name) === norm || normalizeKey(c.code) === norm
+    const now = nowTimestamp();
+    const result = await withTransaction(async (tx) => {
+      const categories = await tx.queryAll<{ id: number; name: string; code: string }>(
+        "SELECT id, name, code FROM categories"
       );
-      if (found) return found.id;
 
-      const shortCode =
-        (norm.slice(0, 5).toUpperCase() || "BM") + "-" + String(categories.length + 1);
-      const res = db
-        .prepare("INSERT INTO categories (name, code, description, color) VALUES (?, ?, '', '#2563eb')")
-        .run(label, shortCode);
-      const id = Number(res.lastInsertRowid);
-      categories.push({ id, name: label, code: shortCode });
-      return id;
-    };
+      const findOrCreateCategory = async (rawCat: string): Promise<number> => {
+        const label = rawCat.trim() || "Thiết bị dùng chung";
+        const norm = normalizeKey(label);
+        const found = categories.find(
+          (c) => normalizeKey(c.name) === norm || normalizeKey(c.code) === norm
+        );
+        if (found) return Number(found.id);
 
-    let inserted = 0;
-    let updated = 0;
-    let skipped = 0;
-    const errors: string[] = [];
+        const shortCode =
+          (norm.slice(0, 5).toUpperCase() || "BM") + "-" + String(categories.length + 1);
+        const id = await tx.insertReturningId(
+          "INSERT INTO categories (name, code, description, color) VALUES (?, ?, '', '#2563eb')",
+          [label, shortCode]
+        );
+        categories.push({ id, name: label, code: shortCode });
+        return id;
+      };
 
-    db.exec("BEGIN IMMEDIATE");
-    try {
+      let inserted = 0;
+      let updated = 0;
+      let skipped = 0;
+
       for (let idx = 0; idx < rows.length; idx++) {
         const r = rows[idx];
         const lineNo = idx + 2;
@@ -120,18 +122,16 @@ export async function POST(request: Request) {
         }
 
         const catRaw = pickField(r, ["bomon", "danhmuc", "monhoc", "category", "nhom"]);
-        const categoryId = findOrCreateCategory(catRaw);
+        const categoryId = await findOrCreateCategory(catRaw);
         const type = parseType(pickField(r, ["loai", "phanloai", "type"]));
         const unit = pickField(r, ["dvt", "donvitinh", "donvi", "unit"]) || "Bộ";
         const totalQty = Math.max(
           0,
           Number(pickField(r, ["tongsl", "soluong", "tongsoluong", "totalqty", "sl"]) || 1)
         );
-        const availRaw = pickField(r, ["sansang", "conlai", "availableqty", "khaDung", "khadung"]);
+        const availRaw = pickField(r, ["sansang", "conlai", "availableqty", "khadung"]);
         const availableQty =
-          availRaw !== ""
-            ? Math.min(totalQty, Math.max(0, Number(availRaw)))
-            : totalQty;
+          availRaw !== "" ? Math.min(totalQty, Math.max(0, Number(availRaw))) : totalQty;
         const location = pickField(r, ["vitri", "vitriluutru", "tukho", "location", "phong"]);
         const condition = parseCondition(pickField(r, ["tinhtrang", "trangthai", "condition"]));
         const purchaseYear =
@@ -144,71 +144,70 @@ export async function POST(request: Request) {
         );
         const notes = pickField(r, ["ghichu", "mota", "notes", "note"]);
 
-        const existing = db
-          .prepare("SELECT id FROM equipments WHERE lower(code) = lower(?)")
-          .get(code) as { id: number } | undefined;
+        const existing = await tx.queryOne<{ id: number }>(
+          "SELECT id FROM equipments WHERE lower(code) = lower(?)",
+          [code]
+        );
 
         if (existing) {
-          db.prepare(
+          await tx.execute(
             `UPDATE equipments
              SET name = ?, category_id = ?, type = ?, unit = ?,
                  total_qty = ?, available_qty = ?, location = ?,
-                 condition = ?, purchase_year = ?, unit_price = ?, notes = ?,
-                 updated_at = datetime('now', 'localtime')
-             WHERE id = ?`
-          ).run(
-            name,
-            categoryId,
-            type,
-            unit,
-            totalQty,
-            availableQty,
-            location,
-            condition,
-            purchaseYear,
-            unitPrice,
-            notes,
-            existing.id
+                 condition = ?, purchase_year = ?, unit_price = ?, notes = ?, updated_at = ?
+             WHERE id = ?`,
+            [
+              name,
+              categoryId,
+              type,
+              unit,
+              totalQty,
+              availableQty,
+              location,
+              condition,
+              purchaseYear,
+              unitPrice,
+              notes,
+              now,
+              Number(existing.id),
+            ]
           );
           updated++;
         } else {
-          db.prepare(
+          await tx.execute(
             `INSERT INTO equipments (
               code, name, category_id, type, unit, total_qty, available_qty,
-              location, condition, purchase_year, unit_price, notes
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-          ).run(
-            code,
-            name,
-            categoryId,
-            type,
-            unit,
-            totalQty,
-            availableQty,
-            location,
-            condition,
-            purchaseYear,
-            unitPrice,
-            notes
+              location, condition, purchase_year, unit_price, notes, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              code,
+              name,
+              categoryId,
+              type,
+              unit,
+              totalQty,
+              availableQty,
+              location,
+              condition,
+              purchaseYear,
+              unitPrice,
+              notes,
+              now,
+              now,
+            ]
           );
           inserted++;
         }
       }
 
-      db.exec("COMMIT");
-    } catch (innerErr) {
-      db.exec("ROLLBACK");
-      errors.push(innerErr instanceof Error ? innerErr.message : "Lỗi nhập dữ liệu");
-      return NextResponse.json({ error: errors[0] }, { status: 400 });
-    }
+      return { inserted, updated, skipped };
+    });
 
     return NextResponse.json({
       ok: true,
-      inserted,
-      updated,
-      skipped,
-      message: `Nhập Excel thành công: thêm mới ${inserted} thiết bị, cập nhật ${updated} thiết bị${
-        skipped > 0 ? `, bỏ qua ${skipped} dòng trống` : ""
+      ...result,
+      message: `Nhập Excel thành công: thêm mới ${result.inserted} thiết bị, cập nhật ${result.updated} thiết bị${
+        result.skipped > 0 ? `, bỏ qua ${result.skipped} dòng trống` : ""
       }.`,
     });
   } catch (err) {

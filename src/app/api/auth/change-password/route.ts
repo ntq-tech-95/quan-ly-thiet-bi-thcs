@@ -19,19 +19,20 @@ export async function POST(request: Request) {
       );
     }
 
-    const db = getDb();
-    const row = db
-      .prepare("SELECT password_hash FROM users WHERE id = ?")
-      .get(user.id) as { password_hash: string } | undefined;
+    const db = await getDb();
+    const row = await db.queryOne<{ password_hash: string }>(
+      "SELECT password_hash FROM users WHERE id = ?",
+      [user.id]
+    );
 
     if (!row || !verifyPassword(currentPassword, row.password_hash)) {
       return NextResponse.json({ error: "Mật khẩu hiện tại không đúng" }, { status: 400 });
     }
 
-    db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(
+    await db.execute("UPDATE users SET password_hash = ? WHERE id = ?", [
       hashPassword(newPassword),
-      user.id
-    );
+      user.id,
+    ]);
 
     return NextResponse.json({ ok: true, message: "Đổi mật khẩu thành công!" });
   } catch {

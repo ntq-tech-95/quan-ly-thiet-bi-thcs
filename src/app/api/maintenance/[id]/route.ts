@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { getDb, nowTimestamp, withTransaction } from "@/lib/db";
 import { canManageInventory, getCurrentUser } from "@/lib/auth";
 
 export async function PATCH(
@@ -16,81 +16,86 @@ export async function PATCH(
     const { id } = await context.params;
     const logId = Number(id);
     const body = await request.json();
+    const now = nowTimestamp();
 
-    const db = getDb();
-    const existing = db.prepare("SELECT * FROM maintenance_logs WHERE id = ?").get(logId) as
-      | {
-          id: number;
-          equipment_id: number;
-          quantity_affected: number;
-          status: string;
-          cost: number;
-          resolution_note: string;
-        }
-      | undefined;
+    await withTransaction(async (tx) => {
+      const existing = await tx.queryOne<{
+        id: number;
+        equipment_id: number;
+        quantity_affected: number;
+        status: string;
+        cost: number;
+        resolution_note: string;
+      }>("SELECT * FROM maintenance_logs WHERE id = ?", [logId]);
 
-    if (!existing) {
-      return NextResponse.json({ error: "Không tìm thấy phiếu bảo trì" }, { status: 404 });
-    }
-
-    const nextStatus = ["OPEN", "IN_PROGRESS", "FIXED", "DISPOSED"].includes(body.status)
-      ? String(body.status)
-      : existing.status;
-    const cost = Math.max(0, Number(body.cost ?? existing.cost));
-    const resolutionNote = String(body.resolution_note ?? existing.resolution_note).trim();
-    const isResolving =
-      (nextStatus === "FIXED" || nextStatus === "DISPOSED") &&
-      existing.status !== "FIXED" &&
-      existing.status !== "DISPOSED";
-
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      db.prepare(
-        `UPDATE maintenance_logs
-         SET status = ?, cost = ?, resolution_note = ?,
-             resolved_at = CASE WHEN ? IN ('FIXED', 'DISPOSED') THEN datetime('now', 'localtime') ELSE NULL END
-         WHERE id = ?`
-      ).run(nextStatus, cost, resolutionNote, nextStatus, logId);
-
-      if (isResolving) {
-        if (nextStatus === "FIXED") {
-          db.prepare(
-            `UPDATE equipments
-             SET available_qty = MIN(total_qty, available_qty + ?),
-                 condition = 'GOOD',
-                 updated_at = datetime('now', 'localtime')
-             WHERE id = ?`
-          ).run(existing.quantity_affected, existing.equipment_id);
-        } else if (nextStatus === "DISPOSED") {
-          db.prepare(
-            `UPDATE equipments
-             SET total_qty = MAX(0, total_qty - ?),
-                 condition = CASE WHEN total_qty - ? <= 0 THEN 'DISPOSED' ELSE 'GOOD' END,
-                 updated_at = datetime('now', 'localtime')
-             WHERE id = ?`
-          ).run(existing.quantity_affected, existing.quantity_affected, existing.equipment_id);
-        }
+      if (!existing) {
+        throw new Error("NOT_FOUND");
       }
 
-      db.exec("COMMIT");
+      const nextStatus = ["OPEN", "IN_PROGRESS", "FIXED", "DISPOSED"].includes(body.status)
+        ? String(body.status)
+        : existing.status;
+      const cost = Math.max(0, Number(body.cost ?? existing.cost));
+      const resolutionNote = String(body.resolution_note ?? existing.resolution_note).trim();
+      const resolvedAt =
+        nextStatus === "FIXED" || nextStatus === "DISPOSED" ? now : null;
+      const isResolving =
+        (nextStatus === "FIXED" || nextStatus === "DISPOSED") &&
+        existing.status !== "FIXED" &&
+        existing.status !== "DISPOSED";
 
-      const updated = db
-        .prepare(
-          `SELECT ml.*, e.code as equipment_code, e.name as equipment_name,
-                  u.full_name as reporter_name
-           FROM maintenance_logs ml
-           JOIN equipments e ON e.id = ml.equipment_id
-           JOIN users u ON u.id = ml.reported_by
-           WHERE ml.id = ?`
-        )
-        .get(logId);
+      await tx.execute(
+        `UPDATE maintenance_logs
+         SET status = ?, cost = ?, resolution_note = ?, resolved_at = ?
+         WHERE id = ?`,
+        [nextStatus, cost, resolutionNote, resolvedAt, logId]
+      );
 
-      return NextResponse.json({ log: updated });
-    } catch (innerErr) {
-      db.exec("ROLLBACK");
-      throw innerErr;
+      if (isResolving) {
+        const eq = await tx.queryOne<{ total_qty: number; available_qty: number }>(
+          "SELECT total_qty, available_qty FROM equipments WHERE id = ?",
+          [Number(existing.equipment_id)]
+        );
+        if (eq) {
+          const curTotal = Number(eq.total_qty);
+          const curAvail = Number(eq.available_qty);
+          const qtyAffected = Number(existing.quantity_affected);
+
+          if (nextStatus === "FIXED") {
+            const nextAvail = Math.min(curTotal, curAvail + qtyAffected);
+            await tx.execute(
+              "UPDATE equipments SET available_qty = ?, condition = 'GOOD', updated_at = ? WHERE id = ?",
+              [nextAvail, now, Number(existing.equipment_id)]
+            );
+          } else if (nextStatus === "DISPOSED") {
+            const nextTotal = Math.max(0, curTotal - qtyAffected);
+            const nextAvail = Math.min(nextTotal, curAvail);
+            const nextCond = nextTotal <= 0 ? "DISPOSED" : "GOOD";
+            await tx.execute(
+              "UPDATE equipments SET total_qty = ?, available_qty = ?, condition = ?, updated_at = ? WHERE id = ?",
+              [nextTotal, nextAvail, nextCond, now, Number(existing.equipment_id)]
+            );
+          }
+        }
+      }
+    });
+
+    const db = await getDb();
+    const updated = await db.queryOne(
+      `SELECT ml.*, e.code as equipment_code, e.name as equipment_name,
+              u.full_name as reporter_name
+       FROM maintenance_logs ml
+       JOIN equipments e ON e.id = ml.equipment_id
+       JOIN users u ON u.id = ml.reported_by
+       WHERE ml.id = ?`,
+      [logId]
+    );
+
+    return NextResponse.json({ log: updated });
+  } catch (err: unknown) {
+    if (err instanceof Error && err.message === "NOT_FOUND") {
+      return NextResponse.json({ error: "Không tìm thấy phiếu bảo trì" }, { status: 404 });
     }
-  } catch {
     return NextResponse.json({ error: "Không thể cập nhật bảo trì" }, { status: 500 });
   }
 }

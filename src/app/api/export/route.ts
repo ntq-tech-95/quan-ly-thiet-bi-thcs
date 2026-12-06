@@ -14,7 +14,7 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const type = searchParams.get("type") || "equipments";
-  const db = getDb();
+  const db = await getDb();
 
   let filename = "danh-sach-thiet-bi.csv";
   const lines: string[] = [];
@@ -40,17 +40,15 @@ export async function GET(request: Request) {
         .join(",")
     );
 
-    const rows = db
-      .prepare(
-        `SELECT br.*,
-                COALESCE(NULLIF(br.borrower_name, ''), u.full_name) as user_name,
-                COALESCE(NULLIF(br.borrower_department, ''), u.department) as user_department
-         FROM borrow_requests br
-         JOIN users u ON u.id = br.user_id
-         ORDER BY br.id DESC`
-      )
-      .all();
-    const list = hydrateBorrowRequests(rows);
+    const rows = await db.queryAll<Record<string, unknown>>(
+      `SELECT br.*,
+              COALESCE(NULLIF(br.borrower_name, ''), u.full_name) as user_name,
+              COALESCE(NULLIF(br.borrower_department, ''), u.department) as user_department
+       FROM borrow_requests br
+       JOIN users u ON u.id = br.user_id
+       ORDER BY br.id DESC`
+    );
+    const list = await hydrateBorrowRequests(rows);
 
     const statusLabel: Record<string, string> = {
       PENDING: "Chờ duyệt",
@@ -101,16 +99,14 @@ export async function GET(request: Request) {
         .join(",")
     );
 
-    const rows = db
-      .prepare(
-        `SELECT ml.*, e.code as equipment_code, e.name as equipment_name,
-                u.full_name as reporter_name
-         FROM maintenance_logs ml
-         JOIN equipments e ON e.id = ml.equipment_id
-         JOIN users u ON u.id = ml.reported_by
-         ORDER BY ml.id DESC`
-      )
-      .all() as Array<Record<string, unknown>>;
+    const rows = await db.queryAll<Record<string, unknown>>(
+      `SELECT ml.*, e.code as equipment_code, e.name as equipment_name,
+              u.full_name as reporter_name
+       FROM maintenance_logs ml
+       JOIN equipments e ON e.id = ml.equipment_id
+       JOIN users u ON u.id = ml.reported_by
+       ORDER BY ml.id DESC`
+    );
 
     for (const r of rows) {
       lines.push(
@@ -151,14 +147,12 @@ export async function GET(request: Request) {
         .join(",")
     );
 
-    const rows = db
-      .prepare(
-        `SELECT e.*, c.name as category_name
-         FROM equipments e
-         JOIN categories c ON c.id = e.category_id
-         ORDER BY c.id ASC, e.code ASC`
-      )
-      .all() as Array<Record<string, unknown>>;
+    const rows = await db.queryAll<Record<string, unknown>>(
+      `SELECT e.*, c.name as category_name
+       FROM equipments e
+       JOIN categories c ON c.id = e.category_id
+       ORDER BY c.id ASC, e.code ASC`
+    );
 
     const condLabel: Record<string, string> = {
       GOOD: "Tốt",
@@ -192,7 +186,6 @@ export async function GET(request: Request) {
     }
   }
 
-  // UTF-8 BOM so Microsoft Excel renders Vietnamese diacritics accurately
   const csvContent = "\uFEFF" + lines.join("\r\n");
 
   return new NextResponse(csvContent, {

@@ -34,6 +34,7 @@ export interface UpdateStatusInfo {
   changelog: string;
   source: string;
   statusNote: string;
+  databaseEngine?: "postgresql" | "sqlite";
   canAutoPull: boolean;
   gitInfo?: {
     branch: string | null;
@@ -627,11 +628,24 @@ export default function UsersAndInstallTab({
                   <Database className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-sm">
-                    Sao lưu CSDL &amp; Làm sạch dữ liệu mẫu
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Tải file sao lưu SQLite định kỳ hoặc xóa dữ liệu mẫu để nhập kho thật
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="font-bold text-slate-900 text-sm">
+                      Sao lưu CSDL &amp; Làm sạch dữ liệu mẫu
+                    </h3>
+                    {updateInfo?.databaseEngine === "postgresql" ? (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                        ☁️ PostgreSQL Cloud (Lưu vĩnh viễn)
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                        💾 SQLite Cục bộ
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {updateInfo?.databaseEngine === "postgresql"
+                      ? "Đang kết nối PostgreSQL đám mây (Neon/Supabase) — dữ liệu lưu an toàn vĩnh viễn."
+                      : "Đang lưu cục bộ bằng SQLite. (Trên Render, gắn biến DATABASE_URL từ Neon/Supabase để lưu vĩnh viễn 24/7)."}
                   </p>
                 </div>
               </div>
@@ -646,7 +660,9 @@ export default function UsersAndInstallTab({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
               >
                 <Download className="w-4 h-4" />
-                Tải sao lưu CSDL (.db)
+                {updateInfo?.databaseEngine === "postgresql"
+                  ? "Tải sao lưu CSDL (.json)"
+                  : "Tải sao lưu CSDL (.db)"}
               </a>
               {isAdmin && (
                 <button

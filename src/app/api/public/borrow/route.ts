@@ -1,22 +1,20 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { getDb, nowTimestamp, withTransaction } from "@/lib/db";
 import { hashPassword } from "@/lib/crypto";
 import { hydrateBorrowRequests } from "@/lib/borrow-queries";
 
-function getOrCreateGuestUserId(): number {
-  const db = getDb();
-  const existing = db
-    .prepare("SELECT id FROM users WHERE username = 'guest_teacher'")
-    .get() as { id: number } | undefined;
+async function getOrCreateGuestUserId(): Promise<number> {
+  const db = await getDb();
+  const existing = await db.queryOne<{ id: number }>(
+    "SELECT id FROM users WHERE username = 'guest_teacher'"
+  );
   if (existing) return Number(existing.id);
 
-  const res = db
-    .prepare(
-      `INSERT INTO users (username, full_name, email, password_hash, role, department, phone)
-       VALUES ('guest_teacher', 'Giáo viên (Mượn nhanh)', '', ?, 'TEACHER', 'Mượn trực tiếp', '')`
-    )
-    .run(hashPassword(`guest-${Date.now()}`));
-  return Number(res.lastInsertRowid);
+  return db.insertReturningId(
+    `INSERT INTO users (username, full_name, email, password_hash, role, department, phone, created_at)
+     VALUES ('guest_teacher', 'Giáo viên (Mượn nhanh)', '', ?, 'TEACHER', 'Mượn trực tiếp', '', ?)`,
+    [hashPassword(`guest-${Date.now()}`), nowTimestamp()]
+  );
 }
 
 export async function POST(request: Request) {
@@ -67,29 +65,30 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Danh sách thiết bị không hợp lệ" }, { status: 400 });
     }
 
-    const db = getDb();
-    const autoApproveRow = db
-      .prepare("SELECT value FROM system_settings WHERE key = 'public_auto_approve'")
-      .get() as { value: string } | undefined;
+    const db = await getDb();
+    const autoApproveRow = await db.queryOne<{ value: string }>(
+      "SELECT value FROM system_settings WHERE key = 'public_auto_approve'"
+    );
     const autoApprove = (autoApproveRow?.value || "true") === "true";
 
-    const guestUserId = getOrCreateGuestUserId();
+    const guestUserId = await getOrCreateGuestUserId();
+    const now = nowTimestamp();
 
-    db.exec("BEGIN IMMEDIATE");
-    try {
+    const reqId = await withTransaction(async (tx) => {
       for (const [eqId, qty] of merged.entries()) {
-        const eq = db
-          .prepare("SELECT id, name, available_qty, condition FROM equipments WHERE id = ?")
-          .get(eqId) as
-          | { id: number; name: string; available_qty: number; condition: string }
-          | undefined;
+        const eq = await tx.queryOne<{
+          id: number;
+          name: string;
+          available_qty: number;
+          condition: string;
+        }>("SELECT id, name, available_qty, condition FROM equipments WHERE id = ?", [eqId]);
         if (!eq) {
           throw new Error("Thiết bị không tồn tại trong kho");
         }
         if (eq.condition === "BROKEN" || eq.condition === "DISPOSED") {
           throw new Error(`Thiết bị "${eq.name}" hiện đang hỏng hoặc đã thanh lý`);
         }
-        if (eq.available_qty < qty) {
+        if (Number(eq.available_qty) < qty) {
           throw new Error(
             `Thiết bị "${eq.name}" chỉ còn ${eq.available_qty} sẵn sàng (bạn chọn ${qty})`
           );
@@ -97,22 +96,19 @@ export async function POST(request: Request) {
       }
 
       const year = new Date().getFullYear();
-      const countRow = db
-        .prepare("SELECT COUNT(*) as cnt FROM borrow_requests")
-        .get() as { cnt: number };
-      const seq = String(Number(countRow.cnt) + 1).padStart(3, "0");
+      const countRow = await tx.queryOne<{ cnt: string | number }>(
+        "SELECT COUNT(*) as cnt FROM borrow_requests"
+      );
+      const seq = String(Number(countRow?.cnt || 0) + 1).padStart(3, "0");
       const requestCode = `PM-${year}-${seq}-${Date.now().toString().slice(-2)}`;
-
       const status = autoApprove ? "APPROVED" : "PENDING";
 
-      const reqRes = db
-        .prepare(
-          `INSERT INTO borrow_requests (
-            request_code, user_id, class_name, subject, lesson_period, purpose,
-            borrow_date, due_date, status, approved_by, borrower_name, borrower_department
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`
-        )
-        .run(
+      const insertedId = await tx.insertReturningId(
+        `INSERT INTO borrow_requests (
+          request_code, user_id, class_name, subject, lesson_period, purpose,
+          borrow_date, due_date, status, approved_by, borrower_name, borrower_department, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+        [
           requestCode,
           guestUserId,
           className,
@@ -123,43 +119,39 @@ export async function POST(request: Request) {
           dueDate,
           status,
           borrowerName,
-          borrowerDept || "Giáo viên (Mượn nhanh)"
-        );
-
-      const reqId = Number(reqRes.lastInsertRowid);
-      const insertItem = db.prepare(
-        "INSERT INTO borrow_items (request_id, equipment_id, quantity, note) VALUES (?, ?, ?, '')"
-      );
-      const deductQty = db.prepare(
-        "UPDATE equipments SET available_qty = available_qty - ?, updated_at = datetime('now', 'localtime') WHERE id = ?"
+          borrowerDept || "Giáo viên (Mượn nhanh)",
+          now,
+        ]
       );
 
       for (const [eqId, qty] of merged.entries()) {
-        insertItem.run(reqId, eqId, qty);
+        await tx.execute(
+          "INSERT INTO borrow_items (request_id, equipment_id, quantity, note) VALUES (?, ?, ?, '')",
+          [insertedId, eqId, qty]
+        );
         if (autoApprove) {
-          deductQty.run(qty, eqId);
+          await tx.execute(
+            "UPDATE equipments SET available_qty = available_qty - ?, updated_at = ? WHERE id = ?",
+            [qty, now, eqId]
+          );
         }
       }
 
-      db.exec("COMMIT");
+      return insertedId;
+    });
 
-      const rows = db
-        .prepare(
-          `SELECT br.*,
-                  COALESCE(NULLIF(br.borrower_name, ''), u.full_name) as user_name,
-                  COALESCE(NULLIF(br.borrower_department, ''), u.department) as user_department
-           FROM borrow_requests br
-           JOIN users u ON u.id = br.user_id
-           WHERE br.id = ?`
-        )
-        .all(reqId);
+    const rows = await db.queryAll<Record<string, unknown>>(
+      `SELECT br.*,
+              COALESCE(NULLIF(br.borrower_name, ''), u.full_name) as user_name,
+              COALESCE(NULLIF(br.borrower_department, ''), u.department) as user_department
+       FROM borrow_requests br
+       JOIN users u ON u.id = br.user_id
+       WHERE br.id = ?`,
+      [reqId]
+    );
 
-      const [created] = hydrateBorrowRequests(rows);
-      return NextResponse.json({ request: created, autoApproved: autoApprove }, { status: 201 });
-    } catch (innerErr) {
-      db.exec("ROLLBACK");
-      throw innerErr;
-    }
+    const [created] = await hydrateBorrowRequests(rows);
+    return NextResponse.json({ request: created, autoApproved: autoApprove }, { status: 201 });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Không thể tạo phiếu mượn";
     return NextResponse.json({ error: message }, { status: 400 });

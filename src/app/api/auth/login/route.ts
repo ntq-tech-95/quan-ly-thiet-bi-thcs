@@ -16,22 +16,18 @@ export async function POST(request: Request) {
       );
     }
 
-    const db = getDb();
-    const user = db
-      .prepare("SELECT * FROM users WHERE lower(username) = ?")
-      .get(username) as
-      | {
-          id: number;
-          username: string;
-          full_name: string;
-          email: string;
-          password_hash: string;
-          role: string;
-          department: string;
-          phone: string;
-          created_at: string;
-        }
-      | undefined;
+    const db = await getDb();
+    const user = await db.queryOne<{
+      id: number;
+      username: string;
+      full_name: string;
+      email: string;
+      password_hash: string;
+      role: string;
+      department: string;
+      phone: string;
+      created_at: string;
+    }>("SELECT * FROM users WHERE lower(username) = ?", [username]);
 
     if (!user || !verifyPassword(password, user.password_hash)) {
       return NextResponse.json(
@@ -40,11 +36,11 @@ export async function POST(request: Request) {
       );
     }
 
-    await setSessionCookie({ id: user.id, role: user.role });
+    await setSessionCookie({ id: Number(user.id), role: user.role });
 
     return NextResponse.json({
       user: {
-        id: user.id,
+        id: Number(user.id),
         username: user.username,
         full_name: user.full_name,
         email: user.email,

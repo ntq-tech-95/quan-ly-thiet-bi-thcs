@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { getDb, nowTimestamp } from "@/lib/db";
 import { canManageInventory, getCurrentUser } from "@/lib/auth";
 
 export async function GET(
@@ -10,15 +10,14 @@ export async function GET(
   if (!user) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
 
   const { id } = await context.params;
-  const db = getDb();
-  const equipment = db
-    .prepare(
-      `SELECT e.*, c.name as category_name, c.color as category_color
-       FROM equipments e
-       JOIN categories c ON c.id = e.category_id
-       WHERE e.id = ?`
-    )
-    .get(Number(id));
+  const db = await getDb();
+  const equipment = await db.queryOne(
+    `SELECT e.*, c.name as category_name, c.color as category_color
+     FROM equipments e
+     JOIN categories c ON c.id = e.category_id
+     WHERE e.id = ?`,
+    [Number(id)]
+  );
 
   if (!equipment) {
     return NextResponse.json({ error: "Không tìm thấy thiết bị" }, { status: 404 });
@@ -41,10 +40,11 @@ export async function PUT(
     const eqId = Number(id);
     const body = await request.json();
 
-    const db = getDb();
-    const existing = db.prepare("SELECT * FROM equipments WHERE id = ?").get(eqId) as
-      | Record<string, unknown>
-      | undefined;
+    const db = await getDb();
+    const existing = await db.queryOne<Record<string, unknown>>(
+      "SELECT * FROM equipments WHERE id = ?",
+      [eqId]
+    );
     if (!existing) {
       return NextResponse.json({ error: "Không tìm thấy thiết bị" }, { status: 404 });
     }
@@ -67,42 +67,42 @@ export async function PUT(
     const unitPrice = Math.max(0, Number(body.unit_price ?? existing.unit_price));
     const notes = String(body.notes ?? existing.notes).trim();
 
-    db.prepare(
+    await db.execute(
       `UPDATE equipments
        SET code = ?, name = ?, category_id = ?, type = ?, unit = ?,
            total_qty = ?, available_qty = ?, location = ?, condition = ?,
-           purchase_year = ?, unit_price = ?, notes = ?,
-           updated_at = datetime('now', 'localtime')
-       WHERE id = ?`
-    ).run(
-      code,
-      name,
-      categoryId,
-      type,
-      unit,
-      totalQty,
-      availableQty,
-      location,
-      condition,
-      purchaseYear,
-      unitPrice,
-      notes,
-      eqId
+           purchase_year = ?, unit_price = ?, notes = ?, updated_at = ?
+       WHERE id = ?`,
+      [
+        code,
+        name,
+        categoryId,
+        type,
+        unit,
+        totalQty,
+        availableQty,
+        location,
+        condition,
+        purchaseYear,
+        unitPrice,
+        notes,
+        nowTimestamp(),
+        eqId,
+      ]
     );
 
-    const updated = db
-      .prepare(
-        `SELECT e.*, c.name as category_name, c.color as category_color
-         FROM equipments e
-         JOIN categories c ON c.id = e.category_id
-         WHERE e.id = ?`
-      )
-      .get(eqId);
+    const updated = await db.queryOne(
+      `SELECT e.*, c.name as category_name, c.color as category_color
+       FROM equipments e
+       JOIN categories c ON c.id = e.category_id
+       WHERE e.id = ?`,
+      [eqId]
+    );
 
     return NextResponse.json({ equipment: updated });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "";
-    if (msg.includes("UNIQUE")) {
+    if (msg.includes("UNIQUE") || msg.includes("duplicate key")) {
       return NextResponse.json({ error: "Mã thiết bị đã tồn tại" }, { status: 409 });
     }
     return NextResponse.json({ error: "Không thể cập nhật thiết bị" }, { status: 500 });
@@ -121,16 +121,15 @@ export async function DELETE(
 
   const { id } = await context.params;
   const eqId = Number(id);
-  const db = getDb();
+  const db = await getDb();
 
-  const activeBorrow = db
-    .prepare(
-      `SELECT COUNT(*) as cnt
-       FROM borrow_items bi
-       JOIN borrow_requests br ON br.id = bi.request_id
-       WHERE bi.equipment_id = ? AND br.status IN ('PENDING', 'APPROVED')`
-    )
-    .get(eqId) as { cnt: number };
+  const activeBorrow = await db.queryOne<{ cnt: string | number }>(
+    `SELECT COUNT(*) as cnt
+     FROM borrow_items bi
+     JOIN borrow_requests br ON br.id = bi.request_id
+     WHERE bi.equipment_id = ? AND br.status IN ('PENDING', 'APPROVED')`,
+    [eqId]
+  );
 
   if (activeBorrow && Number(activeBorrow.cnt) > 0) {
     return NextResponse.json(
@@ -140,9 +139,9 @@ export async function DELETE(
   }
 
   try {
-    db.prepare("DELETE FROM maintenance_logs WHERE equipment_id = ?").run(eqId);
-    db.prepare("DELETE FROM borrow_items WHERE equipment_id = ?").run(eqId);
-    db.prepare("DELETE FROM equipments WHERE id = ?").run(eqId);
+    await db.execute("DELETE FROM maintenance_logs WHERE equipment_id = ?", [eqId]);
+    await db.execute("DELETE FROM borrow_items WHERE equipment_id = ?", [eqId]);
+    await db.execute("DELETE FROM equipments WHERE id = ?", [eqId]);
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "Không thể xóa thiết bị này" }, { status: 500 });

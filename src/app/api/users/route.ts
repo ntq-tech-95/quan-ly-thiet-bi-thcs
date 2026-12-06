@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { getDb, nowTimestamp } from "@/lib/db";
 import { canManageInventory, getCurrentUser } from "@/lib/auth";
 import { hashPassword } from "@/lib/crypto";
 
@@ -10,16 +10,15 @@ export async function GET() {
     return NextResponse.json({ error: "Không có quyền xem danh sách tài khoản" }, { status: 403 });
   }
 
-  const db = getDb();
-  const users = db
-    .prepare(
-      `SELECT id, username, full_name, email, role, department, phone, created_at
-       FROM users
-       WHERE username != 'guest_teacher'
-       ORDER BY id ASC`
-    )
-    .all();
+  const db = await getDb();
+  const rows = await db.queryAll<Record<string, unknown>>(
+    `SELECT id, username, full_name, email, role, department, phone, created_at
+     FROM users
+     WHERE username != 'guest_teacher'
+     ORDER BY id ASC`
+  );
 
+  const users = rows.map((u) => ({ ...u, id: Number(u.id) }));
   return NextResponse.json({ users });
 }
 
@@ -49,25 +48,23 @@ export async function POST(request: Request) {
       );
     }
 
-    const db = getDb();
-    const res = db
-      .prepare(
-        `INSERT INTO users (username, full_name, email, password_hash, role, department, phone)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(username, fullName, email, hashPassword(password), role, department, phone);
+    const db = await getDb();
+    const newId = await db.insertReturningId(
+      `INSERT INTO users (username, full_name, email, password_hash, role, department, phone, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [username, fullName, email, hashPassword(password), role, department, phone, nowTimestamp()]
+    );
 
-    const created = db
-      .prepare(
-        `SELECT id, username, full_name, email, role, department, phone, created_at
-         FROM users WHERE id = ?`
-      )
-      .get(res.lastInsertRowid);
+    const created = await db.queryOne(
+      `SELECT id, username, full_name, email, role, department, phone, created_at
+       FROM users WHERE id = ?`,
+      [newId]
+    );
 
     return NextResponse.json({ user: created }, { status: 201 });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "";
-    if (msg.includes("UNIQUE")) {
+    if (msg.includes("UNIQUE") || msg.includes("duplicate key")) {
       return NextResponse.json({ error: "Tên đăng nhập đã tồn tại" }, { status: 409 });
     }
     return NextResponse.json({ error: "Không thể tạo tài khoản" }, { status: 500 });

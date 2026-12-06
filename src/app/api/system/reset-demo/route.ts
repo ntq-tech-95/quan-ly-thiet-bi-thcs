@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { getDb, withTransaction } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { verifyPassword } from "@/lib/crypto";
 
@@ -18,10 +18,11 @@ export async function POST(request: Request) {
     const password = String(body.password || "");
     const keepCategories = body.keepCategories !== false;
 
-    const db = getDb();
-    const row = db
-      .prepare("SELECT password_hash FROM users WHERE id = ?")
-      .get(user.id) as { password_hash: string } | undefined;
+    const db = await getDb();
+    const row = await db.queryOne<{ password_hash: string }>(
+      "SELECT password_hash FROM users WHERE id = ?",
+      [Number(user.id)]
+    );
 
     if (!row || !verifyPassword(password, row.password_hash)) {
       return NextResponse.json(
@@ -30,29 +31,24 @@ export async function POST(request: Request) {
       );
     }
 
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      db.exec("DELETE FROM borrow_items;");
-      db.exec("DELETE FROM borrow_requests;");
-      db.exec("DELETE FROM maintenance_logs;");
-      db.exec("DELETE FROM equipments;");
+    await withTransaction(async (tx) => {
+      await tx.execute("DELETE FROM borrow_items");
+      await tx.execute("DELETE FROM borrow_requests");
+      await tx.execute("DELETE FROM maintenance_logs");
+      await tx.execute("DELETE FROM equipments");
       if (!keepCategories) {
-        db.exec("DELETE FROM categories;");
+        await tx.execute("DELETE FROM categories");
       }
-      // Also remove default demo accounts except the currently signed-in admin
-      db.prepare(
-        "DELETE FROM users WHERE username IN ('admin', 'thietbi', 'giaovien', 'gvtoantin') AND id != ?"
-      ).run(user.id);
-      db.exec("COMMIT");
-    } catch (innerErr) {
-      db.exec("ROLLBACK");
-      throw innerErr;
-    }
+      await tx.execute(
+        "DELETE FROM users WHERE username IN ('admin', 'thietbi', 'giaovien', 'gvtoantin') AND id != ?",
+        [Number(user.id)]
+      );
+    });
 
     return NextResponse.json({
       ok: true,
       message:
-        "Đã xóa sạch toàn bộ thiết bị mẫu, phiếu mượn mẫu và nhật ký bảo trì. Kho đã sẵn sàng nhập dữ liệu thật của trường!",
+        "Đã xóa sạch toàn bộ thiết bị mẫu, phiếu mượn mẫu, nhật ký bảo trì và tài khoản test. Kho đã sẵn sàng nhập dữ liệu thật của trường!",
     });
   } catch {
     return NextResponse.json(

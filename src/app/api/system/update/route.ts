@@ -2,16 +2,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { getDb, isPostgres } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 
 function getAppVersion(): string {
   try {
     const pkgPath = path.join(process.cwd(), "package.json");
     const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8")) as { version?: string };
-    return pkg.version || "1.0.0";
+    return pkg.version || "1.3.0";
   } catch {
-    return "1.0.0";
+    return "1.3.0";
   }
 }
 
@@ -29,19 +29,21 @@ function runGit(cmd: string): string | null {
   }
 }
 
-function getSetting(key: string, fallback = ""): string {
-  const db = getDb();
-  const row = db
-    .prepare("SELECT value FROM system_settings WHERE key = ?")
-    .get(key) as { value: string } | undefined;
+async function getSetting(key: string, fallback = ""): Promise<string> {
+  const db = await getDb();
+  const row = await db.queryOne<{ value: string }>(
+    "SELECT value FROM system_settings WHERE key = ?",
+    [key]
+  );
   return row ? row.value : fallback;
 }
 
-function setSetting(key: string, value: string) {
-  const db = getDb();
-  db.prepare(
-    "INSERT INTO system_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
-  ).run(key, value);
+async function setSetting(key: string, value: string) {
+  const db = await getDb();
+  await db.execute(
+    "INSERT INTO system_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    [key, value]
+  );
 }
 
 function compareSemver(a: string, b: string): number {
@@ -62,10 +64,10 @@ export async function GET(request: Request) {
   const activeCheck = searchParams.get("check") === "1";
 
   const currentVersion = getAppVersion();
-  const schoolName = getSetting("school_name", "Trường THCS Nhơn Ninh - Phân Hiệu 2");
-  const autoCheckUpdate = getSetting("auto_check_update", "true") === "true";
-  const publicAutoApprove = getSetting("public_auto_approve", "true") === "true";
-  const updateManifestUrl = getSetting(
+  const schoolName = await getSetting("school_name", "Trường THCS Nhơn Ninh - Phân Hiệu 2");
+  const autoCheckUpdate = (await getSetting("auto_check_update", "true")) === "true";
+  const publicAutoApprove = (await getSetting("public_auto_approve", "true")) === "true";
+  const updateManifestUrl = await getSetting(
     "update_manifest_url",
     "https://ntq-tech-95.github.io/quan-ly-thiet-bi-thcs/version.json"
   );
@@ -81,7 +83,6 @@ export async function GET(request: Request) {
   let source: "git" | "manifest" | "pwa" = "pwa";
   let statusNote = "Đang sử dụng phiên bản mới nhất.";
 
-  // 1. Check remote manifest URL if configured (e.g. JSON hosted on GitHub Pages / school server)
   if (activeCheck && updateManifestUrl) {
     try {
       const controller = new AbortController();
@@ -113,7 +114,6 @@ export async function GET(request: Request) {
     }
   }
 
-  // 2. Check Git remote if configured and manifest didn't already find an update
   if (activeCheck && !hasUpdate && gitRemote && gitBranch) {
     const fetched = runGit("git fetch origin --quiet");
     if (fetched !== null) {
@@ -123,8 +123,7 @@ export async function GET(request: Request) {
         source = "git";
         hasUpdate = true;
         commitsBehind = behind;
-        changelog =
-          runGit(`git log --oneline -n 5 HEAD..origin/${gitBranch}`) || "";
+        changelog = runGit(`git log --oneline -n 5 HEAD..origin/${gitBranch}`) || "";
         statusNote = `Có ${behind} bản cập nhật mới từ kho mã nguồn (${gitBranch}).`;
       } else {
         source = "git";
@@ -141,6 +140,7 @@ export async function GET(request: Request) {
     changelog,
     source,
     statusNote,
+    databaseEngine: isPostgres() ? "postgresql" : "sqlite",
     canAutoPull: Boolean(gitRemote) && user.role === "ADMIN",
     gitInfo: {
       branch: gitBranch,
@@ -203,16 +203,16 @@ export async function POST(request: Request) {
         );
       }
       if (typeof body.schoolName === "string" && body.schoolName.trim()) {
-        setSetting("school_name", body.schoolName.trim());
+        await setSetting("school_name", body.schoolName.trim());
       }
       if (typeof body.autoCheckUpdate === "boolean") {
-        setSetting("auto_check_update", body.autoCheckUpdate ? "true" : "false");
+        await setSetting("auto_check_update", body.autoCheckUpdate ? "true" : "false");
       }
       if (typeof body.publicAutoApprove === "boolean") {
-        setSetting("public_auto_approve", body.publicAutoApprove ? "true" : "false");
+        await setSetting("public_auto_approve", body.publicAutoApprove ? "true" : "false");
       }
       if (typeof body.updateManifestUrl === "string") {
-        setSetting("update_manifest_url", body.updateManifestUrl.trim());
+        await setSetting("update_manifest_url", body.updateManifestUrl.trim());
       }
       return NextResponse.json({
         ok: true,
@@ -239,14 +239,12 @@ export async function POST(request: Request) {
           ok: true,
           updatedVia: "git",
           newVersion: getAppVersion(),
-          message:
-            pullOut.includes("Already up to date")
-              ? "Hệ thống đã ở phiên bản mới nhất! Đang làm mới bộ nhớ đệm..."
-              : `Cập nhật mã nguồn thành công! (${pullOut.slice(0, 120)})`,
+          message: pullOut.includes("Already up to date")
+            ? "Hệ thống đã ở phiên bản mới nhất! Đang làm mới bộ nhớ đệm..."
+            : `Cập nhật mã nguồn thành công! (${pullOut.slice(0, 120)})`,
         });
       }
 
-      // PWA / Browser cache refresh fallback
       return NextResponse.json({
         ok: true,
         updatedVia: "pwa",

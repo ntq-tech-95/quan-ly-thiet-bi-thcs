@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { getDb, nowTimestamp } from "@/lib/db";
 import { canManageInventory, getCurrentUser } from "@/lib/auth";
 
 export async function GET(request: Request) {
@@ -21,7 +21,9 @@ export async function GET(request: Request) {
     params.push(code);
   }
   if (q) {
-    where.push("(lower(e.name) LIKE lower(?) OR lower(e.code) LIKE lower(?) OR lower(e.location) LIKE lower(?))");
+    where.push(
+      "(lower(e.name) LIKE lower(?) OR lower(e.code) LIKE lower(?) OR lower(e.location) LIKE lower(?))"
+    );
     const like = `%${q}%`;
     params.push(like, like, like);
   }
@@ -39,16 +41,25 @@ export async function GET(request: Request) {
   }
 
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
-  const db = getDb();
-  const equipments = db
-    .prepare(
-      `SELECT e.*, c.name as category_name, c.color as category_color
-       FROM equipments e
-       JOIN categories c ON c.id = e.category_id
-       ${whereSql}
-       ORDER BY e.id DESC`
-    )
-    .all(...params);
+  const db = await getDb();
+  const rows = await db.queryAll<Record<string, unknown>>(
+    `SELECT e.*, c.name as category_name, c.color as category_color
+     FROM equipments e
+     JOIN categories c ON c.id = e.category_id
+     ${whereSql}
+     ORDER BY e.id DESC`,
+    params
+  );
+
+  const equipments = rows.map((e) => ({
+    ...e,
+    id: Number(e.id),
+    category_id: Number(e.category_id),
+    total_qty: Number(e.total_qty),
+    available_qty: Number(e.available_qty),
+    purchase_year: Number(e.purchase_year),
+    unit_price: Number(e.unit_price),
+  }));
 
   return NextResponse.json({ equipments });
 }
@@ -57,7 +68,10 @@ export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
   if (!canManageInventory(user.role)) {
-    return NextResponse.json({ error: "Chỉ Cán bộ thiết bị hoặc Ban giám hiệu mới được thêm thiết bị" }, { status: 403 });
+    return NextResponse.json(
+      { error: "Chỉ Cán bộ thiết bị hoặc Quản trị mới được thêm thiết bị" },
+      { status: 403 }
+    );
   }
 
   try {
@@ -78,18 +92,20 @@ export async function POST(request: Request) {
     const notes = String(body.notes || "").trim();
 
     if (!code || !name || !categoryId) {
-      return NextResponse.json({ error: "Vui lòng nhập đầy đủ mã, tên thiết bị và bộ môn" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Vui lòng nhập đầy đủ mã, tên thiết bị và bộ môn" },
+        { status: 400 }
+      );
     }
 
-    const db = getDb();
-    const res = db
-      .prepare(
-        `INSERT INTO equipments (
-          code, name, category_id, type, unit, total_qty, available_qty,
-          location, condition, purchase_year, unit_price, notes
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
+    const now = nowTimestamp();
+    const db = await getDb();
+    const newId = await db.insertReturningId(
+      `INSERT INTO equipments (
+        code, name, category_id, type, unit, total_qty, available_qty,
+        location, condition, purchase_year, unit_price, notes, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
         code,
         name,
         categoryId,
@@ -101,22 +117,24 @@ export async function POST(request: Request) {
         condition,
         purchaseYear,
         unitPrice,
-        notes
-      );
+        notes,
+        now,
+        now,
+      ]
+    );
 
-    const created = db
-      .prepare(
-        `SELECT e.*, c.name as category_name, c.color as category_color
-         FROM equipments e
-         JOIN categories c ON c.id = e.category_id
-         WHERE e.id = ?`
-      )
-      .get(res.lastInsertRowid);
+    const created = await db.queryOne(
+      `SELECT e.*, c.name as category_name, c.color as category_color
+       FROM equipments e
+       JOIN categories c ON c.id = e.category_id
+       WHERE e.id = ?`,
+      [newId]
+    );
 
     return NextResponse.json({ equipment: created }, { status: 201 });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "";
-    if (msg.includes("UNIQUE")) {
+    if (msg.includes("UNIQUE") || msg.includes("duplicate key")) {
       return NextResponse.json({ error: "Mã thiết bị này đã tồn tại trong kho" }, { status: 409 });
     }
     console.error("Create equipment error:", err);
