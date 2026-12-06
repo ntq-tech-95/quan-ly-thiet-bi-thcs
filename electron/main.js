@@ -76,6 +76,7 @@ async function startNextServer() {
       ...process.env,
       ELECTRON_RUN_AS_NODE: "1",
       NODE_ENV: "production",
+      NODE_PATH: path.join(standaloneDir, "node_modules"),
       PORT: String(activePort),
       HOSTNAME: "0.0.0.0",
       EDUEQUIP_DATA_DIR: dataDir,
@@ -84,11 +85,22 @@ async function startNextServer() {
     stdio: "pipe",
   });
 
+  let stderrLog = "";
   serverProcess.stderr?.on("data", (chunk) => {
-    console.error("[NextServer]", chunk.toString());
+    const text = chunk.toString();
+    stderrLog = (stderrLog + text).slice(-1200);
+    console.error("[NextServer]", text);
   });
 
-  await waitForServer(`http://127.0.0.1:${activePort}`);
+  try {
+    await waitForServer(`http://127.0.0.1:${activePort}`, 35000);
+  } catch (err) {
+    throw new Error(
+      `${err instanceof Error ? err.message : String(err)}${
+        stderrLog ? `\n\nChi tiết kỹ thuật:\n${stderrLog}` : ""
+      }`
+    );
+  }
 }
 
 function buildAppMenu() {

@@ -17,6 +17,7 @@
     "appId": "com.ntqtech.eduequip.thcs",
     "productName": "EduEquip THCS - Nhon Ninh PH2",
     "copyright": "Copyright © 2026 NTQ - TECH",
+    "afterPack": "scripts/after-pack.js",
     "directories": {
       "output": "dist-desktop"
     },
