@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  CalendarDays,
   CheckCircle2,
   ClipboardCheck,
   Download,
@@ -21,6 +22,7 @@ import {
 import type { BorrowRequest, Category, Equipment } from "@/lib/types";
 import { printBorrowSlip } from "@/lib/print-borrow-slip";
 import QrScannerModal from "./QrScannerModal";
+import RoomsTab from "./RoomsTab";
 
 interface PublicBorrowViewProps {
   onOpenLogin: () => void;
@@ -33,7 +35,7 @@ export default function PublicBorrowView({ onOpenLogin }: PublicBorrowViewProps)
   const [equipments, setEquipments] = useState<Equipment[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [mode, setMode] = useState<"borrow" | "lookup">("borrow");
+  const [mode, setMode] = useState<"borrow" | "rooms" | "lookup">("borrow");
   const [search, setSearch] = useState("");
   const [catFilter, setCatFilter] = useState("");
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -256,6 +258,17 @@ export default function PublicBorrowView({ onOpenLogin }: PublicBorrowViewProps)
               Mượn thiết bị nhanh
             </button>
             <button
+              onClick={() => setMode("rooms")}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                mode === "rooms"
+                  ? "bg-blue-600 text-white shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <CalendarDays className="w-4 h-4" />
+              Đặt lịch phòng TH
+            </button>
+            <button
               onClick={() => setMode("lookup")}
               className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
                 mode === "lookup"
@@ -334,7 +347,9 @@ export default function PublicBorrowView({ onOpenLogin }: PublicBorrowViewProps)
           </div>
         )}
 
-        {mode === "borrow" ? (
+        {mode === "rooms" ? (
+          <RoomsTab />
+        ) : mode === "borrow" ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left: Equipment Catalog Picker */}
             <div className="lg:col-span-7 space-y-3">

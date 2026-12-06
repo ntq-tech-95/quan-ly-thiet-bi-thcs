@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Boxes,
+  CalendarDays,
   ClipboardList,
   Download,
   FlaskConical,
@@ -28,10 +29,11 @@ import DashboardTab from "./DashboardTab";
 import EquipmentsTab from "./EquipmentsTab";
 import BorrowsTab from "./BorrowsTab";
 import MaintenanceTab from "./MaintenanceTab";
+import RoomsTab from "./RoomsTab";
 import UsersAndInstallTab, { type UpdateStatusInfo } from "./UsersAndInstallTab";
 import QrScannerModal from "./QrScannerModal";
 
-type TabKey = "dashboard" | "equipments" | "borrows" | "maintenance" | "settings";
+type TabKey = "dashboard" | "equipments" | "borrows" | "rooms" | "maintenance" | "settings";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -306,6 +308,12 @@ export default function AppShell() {
         (dashboard?.summary.pendingRequests || 0) + (dashboard?.summary.overdueBorrows || 0),
     },
     {
+      key: "rooms",
+      label: "Phòng Thực hành",
+      shortLabel: "Phòng TH",
+      icon: CalendarDays,
+    },
+    {
       key: "maintenance",
       label: "Bảo trì & Hỏng",
       shortLabel: "Bảo trì",
@@ -557,6 +565,8 @@ export default function AppShell() {
             />
           )}
 
+          {activeTab === "rooms" && <RoomsTab user={user} onToast={showToast} />}
+
           {activeTab === "maintenance" && (
             <MaintenanceTab
               logs={maintenanceLogs}
@@ -594,7 +604,7 @@ export default function AppShell() {
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 grid grid-cols-5 px-1 py-1.5">
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 grid grid-cols-6 px-1 py-1.5">
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.key;

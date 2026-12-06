@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 
 const REPO = "ntq-tech-95/quan-ly-thiet-bi-thcs";
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const SETUP_URL = `https://github.com/${REPO}/releases/latest/download/EduEquip-THCS-Setup-${VERSION}.exe`;
 const PORTABLE_URL = `https://github.com/${REPO}/releases/latest/download/EduEquip-THCS-Portable-${VERSION}.exe`;
 const RELEASES_URL = `https://github.com/${REPO}/releases`;

@@ -216,6 +216,20 @@ function initSqliteSchema(db: DatabaseSync) {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS room_bookings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      room_name TEXT NOT NULL,
+      teacher_name TEXT NOT NULL,
+      class_name TEXT DEFAULT '',
+      subject TEXT DEFAULT '',
+      booking_date TEXT NOT NULL,
+      session TEXT NOT NULL DEFAULT 'SANG' CHECK(session IN ('SANG', 'CHIEU')),
+      lesson_period TEXT NOT NULL,
+      purpose TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'BOOKED' CHECK(status IN ('BOOKED', 'COMPLETED', 'CANCELLED')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
   `);
 
   // Safe migration for older SQLite DBs missing PRINCIPAL role or borrower_name columns
@@ -347,6 +361,20 @@ async function initPgSchema(pool: Pool) {
     CREATE TABLE IF NOT EXISTS system_settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS room_bookings (
+      id SERIAL PRIMARY KEY,
+      room_name TEXT NOT NULL,
+      teacher_name TEXT NOT NULL,
+      class_name TEXT NOT NULL DEFAULT '',
+      subject TEXT NOT NULL DEFAULT '',
+      booking_date TEXT NOT NULL,
+      session TEXT NOT NULL DEFAULT 'SANG' CHECK(session IN ('SANG', 'CHIEU')),
+      lesson_period TEXT NOT NULL,
+      purpose TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'BOOKED' CHECK(status IN ('BOOKED', 'COMPLETED', 'CANCELLED')),
+      created_at TEXT NOT NULL DEFAULT ''
     );
   `);
 }

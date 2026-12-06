@@ -97,6 +97,20 @@ export interface MaintenanceLog {
   resolved_at: string | null;
 }
 
+export interface RoomBooking {
+  id: number;
+  room_name: string;
+  teacher_name: string;
+  class_name: string;
+  subject: string;
+  booking_date: string;
+  session: "SANG" | "CHIEU";
+  lesson_period: string;
+  purpose: string;
+  status: "BOOKED" | "COMPLETED" | "CANCELLED";
+  created_at: string;
+}
+
 export interface DashboardData {
   summary: {
     totalEquipmentTypes: number;

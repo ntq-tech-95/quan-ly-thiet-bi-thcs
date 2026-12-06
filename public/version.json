@@ -1,6 +1,7 @@
 {
-  "version": "1.3.0",
+  "version": "1.4.0",
   "author": "NTQ - TECH",
-  "releasedAt": "2026-12-04",
-  "changelog": "Phiên bản 1.3.0 (NTQ - TECH): Thêm đổi mật khẩu, sao lưu CSDL 1 chạm, xóa sạch dữ liệu mẫu, kết nối GitHub tự động cập nhật và đóng gói bản Desktop .exe độc lập trên Windows."
+  "releasedAt": "2026-12-06",
+  "downloadUrl": "https://ntq-tech-95.github.io/quan-ly-thiet-bi-thcs/",
+  "changelog": "Phiên bản 1.4.0 (NTQ - TECH): Hỗ trợ PostgreSQL Cloud (Neon/Supabase) + SQLite, Đặt lịch Phòng Thực hành chống trùng lịch, Admin đặt lại mật khẩu & sửa vai trò, Khôi phục CSDL từ file sao lưu .json và phân quyền 4 cấp (Admin cao nhất)."
 }

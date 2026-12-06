@@ -36,6 +36,7 @@ export async function POST(request: Request) {
       await tx.execute("DELETE FROM borrow_requests");
       await tx.execute("DELETE FROM maintenance_logs");
       await tx.execute("DELETE FROM equipments");
+      await tx.execute("DELETE FROM room_bookings");
       if (!keepCategories) {
         await tx.execute("DELETE FROM categories");
       }

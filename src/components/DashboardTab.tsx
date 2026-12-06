@@ -15,7 +15,9 @@ import type { DashboardData, User } from "@/lib/types";
 interface DashboardTabProps {
   data: DashboardData | null;
   user: User;
-  onNavigate: (tab: "dashboard" | "equipments" | "borrows" | "maintenance" | "settings") => void;
+  onNavigate: (
+    tab: "dashboard" | "equipments" | "borrows" | "rooms" | "maintenance" | "settings"
+  ) => void;
 }
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
