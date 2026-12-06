@@ -81,7 +81,7 @@ export default function LoginView({ onLoginSuccess, onBackToQuickBorrow }: Login
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-blue-50 via-slate-50 to-indigo-50 px-4 py-6">
+    <div className="min-h-screen flex flex-col items-center bg-gradient-to-br from-blue-50 via-slate-50 to-indigo-50 px-4 py-8 overflow-y-auto">
       <div className="w-full max-w-md my-auto">
         {onBackToQuickBorrow && (
           <button

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import { verifyPassword } from "@/lib/crypto";
 import { hydrateBorrowRequests } from "@/lib/borrow-queries";
 
 export async function GET(request: Request) {
@@ -45,14 +46,17 @@ export async function GET(request: Request) {
     myRequests = await hydrateBorrowRequests(rows);
   }
 
-  const demoRows = await db.queryAll<{ username: string }>(
-    "SELECT username FROM users WHERE username IN ('admin', 'thietbi', 'giaovien')"
+  const demoRows = await db.queryAll<{ username: string; password_hash: string }>(
+    "SELECT username, password_hash FROM users WHERE username IN ('admin', 'thietbi', 'giaovien')"
   );
+  const demoUsernames = demoRows
+    .filter((r) => verifyPassword("123456", r.password_hash))
+    .map((r) => r.username);
 
   return NextResponse.json({
     schoolName: schoolRow?.value || "Trường THCS Nhơn Ninh - Phân Hiệu 2",
     publicAutoApprove: (autoApproveRow?.value || "true") === "true",
-    demoUsernames: demoRows.map((r) => r.username),
+    demoUsernames,
     categories: categories.map((c) => ({ ...c, id: Number(c.id) })),
     equipments: eqRows.map((e) => ({
       ...e,
