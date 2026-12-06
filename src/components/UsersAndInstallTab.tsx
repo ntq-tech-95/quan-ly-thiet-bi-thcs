@@ -135,15 +135,24 @@ export default function UsersAndInstallTab({
   const [customShareUrl, setCustomShareUrl] = useState("");
 
   useEffect(() => {
+    const isPublicHost =
+      typeof window !== "undefined" &&
+      window.location.hostname !== "localhost" &&
+      window.location.hostname !== "127.0.0.1";
+
     fetch("/api/system/network")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data) {
           setNetworkInfo(data);
-          setCustomShareUrl(data.primaryUrl);
+          setCustomShareUrl(isPublicHost ? window.location.origin : data.primaryUrl);
+        } else if (isPublicHost) {
+          setCustomShareUrl(window.location.origin);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (isPublicHost) setCustomShareUrl(window.location.origin);
+      });
   }, []);
 
   useEffect(() => {
