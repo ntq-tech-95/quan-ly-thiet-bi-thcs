@@ -137,7 +137,10 @@ function seedIfEmpty(db: DatabaseSync) {
   );
   insertSetting.run("school_name", "Trường THCS Nhơn Ninh - Phân Hiệu 2");
   insertSetting.run("auto_check_update", "true");
-  insertSetting.run("update_manifest_url", "");
+  insertSetting.run(
+    "update_manifest_url",
+    "https://ntq-tech-95.github.io/quan-ly-thiet-bi-thcs/version.json"
+  );
 
   const insertUser = db.prepare(`
     INSERT INTO users (username, full_name, email, password_hash, role, department, phone)

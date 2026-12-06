@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: eduequip-thcs-nhon-ninh-ph2
+    runtime: docker
+    plan: free
+    region: singapore
+    envVars:
+      - key: PORT
+        value: "3000"
+      - key: EDUEQUIP_DATA_DIR
+        value: /app/data
+      - key: SESSION_SECRET
+        generateValue: true

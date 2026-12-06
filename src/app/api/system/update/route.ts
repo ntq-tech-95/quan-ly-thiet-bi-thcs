@@ -65,7 +65,10 @@ export async function GET(request: Request) {
   const schoolName = getSetting("school_name", "Trường THCS Nhơn Ninh - Phân Hiệu 2");
   const autoCheckUpdate = getSetting("auto_check_update", "true") === "true";
   const publicAutoApprove = getSetting("public_auto_approve", "true") === "true";
-  const updateManifestUrl = getSetting("update_manifest_url", "");
+  const updateManifestUrl = getSetting(
+    "update_manifest_url",
+    "https://ntq-tech-95.github.io/quan-ly-thiet-bi-thcs/version.json"
+  );
 
   const gitBranch = runGit("git rev-parse --abbrev-ref HEAD");
   const gitCommit = runGit("git rev-parse --short HEAD");

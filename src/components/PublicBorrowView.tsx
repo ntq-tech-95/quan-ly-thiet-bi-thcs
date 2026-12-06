@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   CheckCircle2,
   ClipboardCheck,
+  Download,
   FlaskConical,
   LogIn,
   Minus,
@@ -218,13 +220,22 @@ export default function PublicBorrowView({ onOpenLogin }: PublicBorrowViewProps)
             </div>
           </div>
 
-          <button
-            onClick={onOpenLogin}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shrink-0 cursor-pointer"
-          >
-            <LogIn className="w-4 h-4 text-blue-600" />
-            <span>Đăng nhập Quản trị</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              href="/tai-ve"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition"
+            >
+              <Download className="w-4 h-4 text-emerald-600" />
+              <span>Tải bản Windows (.exe)</span>
+            </Link>
+            <button
+              onClick={onOpenLogin}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shrink-0 cursor-pointer"
+            >
+              <LogIn className="w-4 h-4 text-blue-600" />
+              <span>Đăng nhập Quản trị</span>
+            </button>
+          </div>
         </div>
       </header>
 
