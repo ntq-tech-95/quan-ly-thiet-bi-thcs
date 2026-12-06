@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: eduequip-thcs-nhon-ninh-ph2
+    name: thietbithcs
     runtime: docker
     plan: free
     region: singapore
