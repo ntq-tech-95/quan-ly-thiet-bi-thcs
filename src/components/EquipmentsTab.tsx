@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import {
+  ClipboardCheck,
   Download,
   Edit3,
   FileSpreadsheet,
   FolderPlus,
   Plus,
+  Printer,
   QrCode,
   ScanLine,
   Search,
@@ -17,12 +19,15 @@ import {
   ClipboardPlus,
 } from "lucide-react";
 import type { Category, Equipment, User } from "@/lib/types";
+import { printBatchQrSheet } from "@/lib/print-batch-qr";
 import QrLabelModal from "./QrLabelModal";
+import AuditModal from "./AuditModal";
 
 interface EquipmentsTabProps {
   equipments: Equipment[];
   categories: Category[];
   user: User;
+  schoolName: string;
   searchQuery: string;
   onSearchChange: (q: string) => void;
   onRefresh: () => void;
@@ -43,6 +48,7 @@ export default function EquipmentsTab({
   equipments,
   categories,
   user,
+  schoolName,
   searchQuery,
   onSearchChange,
   onRefresh,
@@ -61,6 +67,8 @@ export default function EquipmentsTab({
   const [showEqModal, setShowEqModal] = useState(false);
   const [showCatModal, setShowCatModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
+  const [showAuditModal, setShowAuditModal] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importing, setImporting] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -251,6 +259,32 @@ export default function EquipmentsTab({
             <ScanLine className="w-4 h-4 text-blue-600" />
             Quét QR
           </button>
+          <button
+            onClick={() => {
+              const targetList =
+                selectedIds.length > 0
+                  ? filtered.filter((e) => selectedIds.includes(e.id))
+                  : filtered;
+              if (targetList.length === 0) {
+                onToast("Không có thiết bị nào để in mã QR", "error");
+                return;
+              }
+              printBatchQrSheet(targetList, schoolName);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+          >
+            <Printer className="w-4 h-4 text-indigo-600" />
+            In hàng loạt QR ({selectedIds.length > 0 ? selectedIds.length : filtered.length})
+          </button>
+          {canManage && (
+            <button
+              onClick={() => setShowAuditModal(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-800 text-xs font-semibold cursor-pointer"
+            >
+              <ClipboardCheck className="w-4 h-4 text-indigo-600" />
+              Kiểm kê cuối năm (QR)
+            </button>
+          )}
           <a
             href="/api/export?type=equipments"
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold"
@@ -341,6 +375,23 @@ export default function EquipmentsTab({
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-left text-xs font-semibold text-slate-600 uppercase">
+                <th className="pl-4 pr-1 py-3 w-8">
+                  <input
+                    type="checkbox"
+                    checked={
+                      filtered.length > 0 &&
+                      filtered.every((e) => selectedIds.includes(e.id))
+                    }
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setSelectedIds(filtered.map((x) => x.id));
+                      } else {
+                        setSelectedIds([]);
+                      }
+                    }}
+                    className="rounded border-slate-300 cursor-pointer"
+                  />
+                </th>
                 <th className="px-4 py-3">Mã / Tên thiết bị</th>
                 <th className="px-4 py-3">Bộ môn</th>
                 <th className="px-4 py-3 text-center">Tồn kho</th>
@@ -354,6 +405,20 @@ export default function EquipmentsTab({
                 const cond = CONDITION_MAP[eq.condition] || CONDITION_MAP.GOOD;
                 return (
                   <tr key={eq.id} className="hover:bg-slate-50/70 transition">
+                    <td className="pl-4 pr-1 py-3">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(eq.id)}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedIds((prev) => [...prev, eq.id]);
+                          } else {
+                            setSelectedIds((prev) => prev.filter((id) => id !== eq.id));
+                          }
+                        }}
+                        className="rounded border-slate-300 cursor-pointer"
+                      />
+                    </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
@@ -454,7 +519,7 @@ export default function EquipmentsTab({
               })}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                  <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
                     Không tìm thấy thiết bị phù hợp.
                   </td>
                 </tr>
@@ -540,6 +605,16 @@ export default function EquipmentsTab({
 
       {/* QR Code Label Modal */}
       <QrLabelModal equipment={qrEquipment} onClose={() => setQrEquipment(null)} />
+
+      {/* Year-End QR Audit Modal */}
+      <AuditModal
+        open={showAuditModal}
+        onClose={() => setShowAuditModal(false)}
+        equipments={equipments}
+        schoolName={schoolName}
+        user={user}
+        onToast={onToast}
+      />
 
       {/* Add/Edit Equipment Modal */}
       {showEqModal && (

@@ -535,6 +535,7 @@ export default function AppShell() {
               equipments={equipments}
               categories={categories}
               user={user}
+              schoolName={schoolName}
               searchQuery={eqSearch}
               onSearchChange={setEqSearch}
               onRefresh={() => loadAllData(user)}

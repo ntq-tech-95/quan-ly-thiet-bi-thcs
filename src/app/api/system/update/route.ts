@@ -71,6 +71,14 @@ export async function GET(request: Request) {
     "update_manifest_url",
     "https://ntq-tech-95.github.io/quan-ly-thiet-bi-thcs/version.json"
   );
+  const teacherDirectory = await getSetting("teacher_directory", "");
+  const telegramBotToken = await getSetting("telegram_bot_token", "");
+  const telegramChatId = await getSetting("telegram_chat_id", "");
+  let cronRemindKey = await getSetting("cron_remind_key", "");
+  if (!cronRemindKey && user.role === "ADMIN") {
+    cronRemindKey = `ntq${Date.now().toString(36)}`;
+    await setSetting("cron_remind_key", cronRemindKey);
+  }
 
   const gitBranch = runGit("git rev-parse --abbrev-ref HEAD");
   const gitCommit = runGit("git rev-parse --short HEAD");
@@ -153,6 +161,10 @@ export async function GET(request: Request) {
       autoCheckUpdate,
       publicAutoApprove,
       updateManifestUrl,
+      teacherDirectory,
+      telegramBotToken: user.role === "ADMIN" ? telegramBotToken : "",
+      telegramChatId: user.role === "ADMIN" ? telegramChatId : "",
+      cronRemindKey: user.role === "ADMIN" ? cronRemindKey : "",
     },
     checkedAt: new Date().toISOString(),
   });
@@ -213,6 +225,15 @@ export async function POST(request: Request) {
       }
       if (typeof body.updateManifestUrl === "string") {
         await setSetting("update_manifest_url", body.updateManifestUrl.trim());
+      }
+      if (typeof body.teacherDirectory === "string") {
+        await setSetting("teacher_directory", body.teacherDirectory.trim());
+      }
+      if (typeof body.telegramBotToken === "string") {
+        await setSetting("telegram_bot_token", body.telegramBotToken.trim());
+      }
+      if (typeof body.telegramChatId === "string") {
+        await setSetting("telegram_chat_id", body.telegramChatId.trim());
       }
       return NextResponse.json({
         ok: true,

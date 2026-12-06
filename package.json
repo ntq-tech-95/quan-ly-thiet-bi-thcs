@@ -1,6 +1,6 @@
 {
   "name": "quan-ly-thiet-bi-truong-hoc",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Phần mềm Quản lý Phòng Thiết bị Trường THCS Nhơn Ninh - Phân Hiệu 2 (NTQ - TECH)",
   "author": "NTQ - TECH",
   "main": "electron/main.js",

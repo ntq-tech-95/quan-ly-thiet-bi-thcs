@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import {
   AlertTriangle,
+  BellRing,
   CheckCircle2,
   Copy,
   Database,
@@ -16,12 +17,14 @@ import {
   Printer,
   RefreshCw,
   Save,
+  Send,
   Shield,
   Smartphone,
   Sparkles,
   Trash2,
   Upload,
   UserPlus,
+  Users,
   Wifi,
   X,
 } from "lucide-react";
@@ -48,6 +51,10 @@ export interface UpdateStatusInfo {
     autoCheckUpdate: boolean;
     publicAutoApprove?: boolean;
     updateManifestUrl: string;
+    teacherDirectory?: string;
+    telegramBotToken?: string;
+    telegramChatId?: string;
+    cronRemindKey?: string;
   };
   checkedAt?: string;
 }
@@ -112,6 +119,16 @@ export default function UsersAndInstallTab({
   const [gitRemoteUrl, setGitRemoteUrl] = useState(
     updateInfo?.gitInfo?.remoteUrl || ""
   );
+  const [teacherDirectory, setTeacherDirectory] = useState(
+    updateInfo?.settings.teacherDirectory || ""
+  );
+  const [telegramBotToken, setTelegramBotToken] = useState(
+    updateInfo?.settings.telegramBotToken || ""
+  );
+  const [telegramChatId, setTelegramChatId] = useState(
+    updateInfo?.settings.telegramChatId || ""
+  );
+  const [sendingRemind, setSendingRemind] = useState(false);
 
   // Change password state
   const [pwForm, setPwForm] = useState({
@@ -373,6 +390,49 @@ export default function UsersAndInstallTab({
       }
     } finally {
       setResetting(false);
+    }
+  }
+
+  async function handleSaveDirectoryAndTelegram(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await fetch("/api/system/update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "save_settings",
+          teacherDirectory,
+          telegramBotToken,
+          telegramChatId,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onToast(data.error || "Không thể lưu cấu hình", "error");
+      } else {
+        onToast("Đã lưu danh bạ giáo viên & cấu hình Telegram nhắc quá hạn!");
+        onRefresh();
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSendTelegramNow() {
+    setSendingRemind(true);
+    try {
+      const res = await fetch("/api/system/remind", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        onToast(data.error || "Gửi thông báo Telegram thất bại", "error");
+      } else {
+        onToast(data.message || "Đã gửi thông báo nhắc trả qua Telegram!");
+      }
+    } catch {
+      onToast("Không thể kết nối Telegram", "error");
+    } finally {
+      setSendingRemind(false);
     }
   }
 
@@ -771,6 +831,106 @@ export default function UsersAndInstallTab({
           </div>
         )}
       </div>
+
+      {/* Teacher Directory + Telegram Overdue Auto-Reminder (Admin) */}
+      {isAdmin && (
+        <form
+          onSubmit={handleSaveDirectoryAndTelegram}
+          className="grid grid-cols-1 md:grid-cols-2 gap-4"
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                <Users className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-bold text-slate-900 text-sm">
+                  Danh bạ tên Giáo viên gợi ý nhanh
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Mỗi dòng 1 họ tên — giúp thầy cô chọn nhanh &amp; tránh sai chính tả khi thống kê
+                </p>
+              </div>
+            </div>
+            <textarea
+              rows={5}
+              value={teacherDirectory}
+              onChange={(e) => setTeacherDirectory(e.target.value)}
+              placeholder={"Nguyễn Văn A\nTrần Thị B\nLê Hoàng C"}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-sans"
+            />
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              Lưu danh bạ giáo viên
+            </button>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
+                <BellRing className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-bold text-slate-900 text-sm">
+                  Nhắc trả quá hạn qua Telegram (Miễn phí)
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Gửi danh sách phiếu quá hạn / đến hạn về điện thoại Cán bộ Thiết bị
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <input
+                value={telegramBotToken}
+                onChange={(e) => setTelegramBotToken(e.target.value)}
+                placeholder="Telegram Bot Token (tạo miễn phí từ @BotFather)..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"
+              />
+              <input
+                value={telegramChatId}
+                onChange={(e) => setTelegramChatId(e.target.value)}
+                placeholder="Telegram Chat ID người nhận / nhóm phòng thiết bị..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"
+              />
+            </div>
+
+            {updateInfo?.settings.cronRemindKey && (
+              <p className="text-[11px] text-slate-500 bg-slate-50 p-2 rounded-lg border border-slate-200/80 break-all">
+                Link tự chạy 17h hằng ngày (gắn vào cron-job.org):{" "}
+                <code className="text-slate-700">
+                  {(customShareUrl || "https://thietbithcs.onrender.com").replace(/\/$/, "")}
+                  /api/system/remind?key={updateInfo.settings.cronRemindKey}
+                </code>
+              </p>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                Lưu cấu hình Telegram
+              </button>
+              <button
+                type="button"
+                onClick={handleSendTelegramNow}
+                disabled={sendingRemind}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold disabled:opacity-60 cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                {sendingRemind ? "Đang gửi..." : "Gửi nhắc quá hạn ngay"}
+              </button>
+            </div>
+          </div>
+        </form>
+      )}
 
       {/* Wi-Fi School Network Sharing + QR Poster + Internet Guide */}
       <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">

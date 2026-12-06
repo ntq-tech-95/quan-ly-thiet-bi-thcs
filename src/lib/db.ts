@@ -230,6 +230,19 @@ function initSqliteSchema(db: DatabaseSync) {
       status TEXT NOT NULL DEFAULT 'BOOKED' CHECK(status IN ('BOOKED', 'COMPLETED', 'CANCELLED')),
       created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
     );
+
+    CREATE TABLE IF NOT EXISTS inventory_audits (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      school_year TEXT NOT NULL,
+      equipment_id INTEGER NOT NULL REFERENCES equipments(id) ON DELETE CASCADE,
+      expected_qty INTEGER NOT NULL DEFAULT 0,
+      actual_qty INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'MATCH' CHECK(status IN ('MATCH', 'MISSING', 'DAMAGED')),
+      note TEXT DEFAULT '',
+      audited_by TEXT DEFAULT '',
+      audited_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+      UNIQUE(school_year, equipment_id)
+    );
   `);
 
   // Safe migration for older SQLite DBs missing PRINCIPAL role or borrower_name columns
@@ -375,6 +388,19 @@ async function initPgSchema(pool: Pool) {
       purpose TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'BOOKED' CHECK(status IN ('BOOKED', 'COMPLETED', 'CANCELLED')),
       created_at TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS inventory_audits (
+      id SERIAL PRIMARY KEY,
+      school_year TEXT NOT NULL,
+      equipment_id INTEGER NOT NULL REFERENCES equipments(id) ON DELETE CASCADE,
+      expected_qty INTEGER NOT NULL DEFAULT 0,
+      actual_qty INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'MATCH' CHECK(status IN ('MATCH', 'MISSING', 'DAMAGED')),
+      note TEXT NOT NULL DEFAULT '',
+      audited_by TEXT NOT NULL DEFAULT '',
+      audited_at TEXT NOT NULL DEFAULT '',
+      UNIQUE(school_year, equipment_id)
     );
   `);
 }

@@ -53,10 +53,43 @@ export async function GET(request: Request) {
     .filter((r) => verifyPassword("123456", r.password_hash))
     .map((r) => r.username);
 
+  // Build standardized teacher name suggestions (admin roster + users + past borrows + room bookings)
+  const rosterRow = await db.queryOne<{ value: string }>(
+    "SELECT value FROM system_settings WHERE key = 'teacher_directory'"
+  );
+  const rosterNames = (rosterRow?.value || "")
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const [userNames, borrowNames, roomNames] = await Promise.all([
+    db.queryAll<{ name: string }>(
+      "SELECT full_name as name FROM users WHERE username != 'guest_teacher' AND role != 'ADMIN'"
+    ),
+    db.queryAll<{ name: string }>(
+      "SELECT DISTINCT borrower_name as name FROM borrow_requests WHERE borrower_name IS NOT NULL AND borrower_name != ''"
+    ),
+    db.queryAll<{ name: string }>(
+      "SELECT DISTINCT teacher_name as name FROM room_bookings WHERE teacher_name IS NOT NULL AND teacher_name != ''"
+    ),
+  ]);
+
+  const suggestionSet = new Set<string>([
+    ...rosterNames,
+    ...userNames.map((r) => String(r.name || "").trim()),
+    ...borrowNames.map((r) => String(r.name || "").trim()),
+    ...roomNames.map((r) => String(r.name || "").trim()),
+  ]);
+  suggestionSet.delete("");
+  const teacherSuggestions = Array.from(suggestionSet).sort((a, b) =>
+    a.localeCompare(b, "vi")
+  );
+
   return NextResponse.json({
     schoolName: schoolRow?.value || "Trường THCS Nhơn Ninh - Phân Hiệu 2",
     publicAutoApprove: (autoApproveRow?.value || "true") === "true",
     demoUsernames,
+    teacherSuggestions,
     categories: categories.map((c) => ({ ...c, id: Number(c.id) })),
     equipments: eqRows.map((e) => ({
       ...e,

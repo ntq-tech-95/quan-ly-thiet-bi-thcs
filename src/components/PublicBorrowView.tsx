@@ -33,6 +33,7 @@ export default function PublicBorrowView({ onOpenLogin }: PublicBorrowViewProps)
   const [publicAutoApprove, setPublicAutoApprove] = useState(true);
   const [categories, setCategories] = useState<Category[]>([]);
   const [equipments, setEquipments] = useState<Equipment[]>([]);
+  const [teacherSuggestions, setTeacherSuggestions] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [mode, setMode] = useState<"borrow" | "rooms" | "lookup">("borrow");
@@ -69,6 +70,7 @@ export default function PublicBorrowView({ onOpenLogin }: PublicBorrowViewProps)
         setPublicAutoApprove(Boolean(data.publicAutoApprove));
         setCategories(data.categories || []);
         setEquipments(data.equipments || []);
+        setTeacherSuggestions(data.teacherSuggestions || []);
       }
     } finally {
       setLoading(false);
@@ -348,7 +350,7 @@ export default function PublicBorrowView({ onOpenLogin }: PublicBorrowViewProps)
         )}
 
         {mode === "rooms" ? (
-          <RoomsTab />
+          <RoomsTab teacherSuggestions={teacherSuggestions} />
         ) : mode === "borrow" ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left: Equipment Catalog Picker */}
@@ -504,11 +506,17 @@ export default function PublicBorrowView({ onOpenLogin }: PublicBorrowViewProps)
                     <input
                       type="text"
                       required
+                      list="public-teacher-suggestions"
                       value={borrowerName}
                       onChange={(e) => setBorrowerName(e.target.value)}
-                      placeholder="VD: Nguyễn Thị Hồng Nhung"
+                      placeholder="Gõ 2-3 chữ để chọn nhanh hoặc nhập họ tên..."
                       className="w-full pl-10 pr-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
+                    <datalist id="public-teacher-suggestions">
+                      {teacherSuggestions.map((name) => (
+                        <option key={name} value={name} />
+                      ))}
+                    </datalist>
                   </div>
                 </div>
 

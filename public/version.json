@@ -1,7 +1,7 @@
 {
-  "version": "1.4.0",
+  "version": "1.5.0",
   "author": "NTQ - TECH",
   "releasedAt": "2026-12-06",
   "downloadUrl": "https://ntq-tech-95.github.io/quan-ly-thiet-bi-thcs/",
-  "changelog": "Phiên bản 1.4.0 (NTQ - TECH): Hỗ trợ PostgreSQL Cloud (Neon/Supabase) + SQLite, Đặt lịch Phòng Thực hành chống trùng lịch, Admin đặt lại mật khẩu & sửa vai trò, Khôi phục CSDL từ file sao lưu .json và phân quyền 4 cấp (Admin cao nhất)."
+  "changelog": "Phiên bản 1.5.0 (NTQ - TECH): Thống kê thi đua theo Học kỳ / Năm học & xuất Excel, Gợi ý nhanh tên Giáo viên chuẩn, In hàng loạt tem mã QR (12 tem/A4), Kiểm kê cuối năm học bằng quét QR + In Biên bản A4 và Tự động nhắc quá hạn qua Telegram."
 }

@@ -14,6 +14,7 @@ import type { RoomBooking, User } from "@/lib/types";
 
 interface RoomsTabProps {
   user?: User | null;
+  teacherSuggestions?: string[];
   onToast?: (msg: string, type?: "success" | "error") => void;
 }
 
@@ -26,7 +27,11 @@ const DEFAULT_ROOMS = [
 
 const PERIOD_PRESETS = ["Tiết 1", "Tiết 2", "Tiết 3", "Tiết 4", "Tiết 5", "Tiết 1-2", "Tiết 3-4"];
 
-export default function RoomsTab({ user, onToast }: RoomsTabProps) {
+export default function RoomsTab({
+  user,
+  teacherSuggestions = [],
+  onToast,
+}: RoomsTabProps) {
   const canManage =
     user && (user.role === "ADMIN" || user.role === "PRINCIPAL" || user.role === "STAFF");
   const today = new Date().toISOString().slice(0, 10);
@@ -189,11 +194,17 @@ export default function RoomsTab({ user, onToast }: RoomsTabProps) {
             </label>
             <input
               required
+              list="rooms-teacher-suggestions"
               value={form.teacher_name}
               onChange={(e) => setForm({ ...form, teacher_name: e.target.value })}
-              placeholder="VD: Nguyễn Thị Hồng Nhung"
+              placeholder="Gõ để chọn nhanh hoặc nhập họ tên..."
               className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
             />
+            <datalist id="rooms-teacher-suggestions">
+              {teacherSuggestions.map((n) => (
+                <option key={n} value={n} />
+              ))}
+            </datalist>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">

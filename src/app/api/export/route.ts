@@ -19,7 +19,94 @@ export async function GET(request: Request) {
   let filename = "danh-sach-thiet-bi.csv";
   const lines: string[] = [];
 
-  if (type === "borrows") {
+  if (type === "report") {
+    const from = searchParams.get("from") || `${new Date().getFullYear()}-01-01`;
+    const to = searchParams.get("to") || `${new Date().getFullYear()}-12-31`;
+    filename = `bao-cao-thi-dua-thiet-bi-${from}-den-${to}.csv`;
+    lines.push(
+      ["STT", "Họ và tên Giáo viên", "Tổ chuyên môn", "Số lượt mượn", "Tổng số lượng thiết bị mượn"]
+        .map(csvCell)
+        .join(",")
+    );
+
+    const rows = await db.queryAll<Record<string, unknown>>(
+      `SELECT COALESCE(NULLIF(br.borrower_name, ''), u.full_name) as teacher_name,
+              MAX(COALESCE(NULLIF(br.borrower_department, ''), u.department)) as department,
+              COUNT(DISTINCT br.id) as borrow_count,
+              COALESCE(SUM(bi.quantity), 0) as total_items
+       FROM borrow_requests br
+       JOIN users u ON u.id = br.user_id
+       LEFT JOIN borrow_items bi ON bi.request_id = br.id
+       WHERE br.status != 'REJECTED' AND br.borrow_date >= ? AND br.borrow_date <= ?
+       GROUP BY COALESCE(NULLIF(br.borrower_name, ''), u.full_name)
+       ORDER BY borrow_count DESC, total_items DESC`,
+      [from, to]
+    );
+    rows.forEach((r, idx) => {
+      lines.push(
+        [idx + 1, r.teacher_name, r.department, r.borrow_count, r.total_items]
+          .map(csvCell)
+          .join(",")
+      );
+    });
+  } else if (type === "audit") {
+    const year = new Date().getFullYear();
+    const schoolYear = searchParams.get("school_year") || `${year}-${year + 1}`;
+    filename = `bien-ban-kiem-ke-${schoolYear}.csv`;
+    lines.push(
+      [
+        "Mã TB",
+        "Tên thiết bị",
+        "Bộ môn",
+        "ĐVT",
+        "SL sổ sách",
+        "SL thực tế",
+        "Chênh lệch",
+        "Kết luận",
+        "Người kiểm kê",
+        "Thời gian kiểm",
+        "Ghi chú",
+      ]
+        .map(csvCell)
+        .join(",")
+    );
+    const rows = await db.queryAll<Record<string, unknown>>(
+      `SELECT e.code, e.name, c.name as category_name, e.unit, e.total_qty,
+              ia.actual_qty, ia.status, ia.audited_by, ia.audited_at, ia.note
+       FROM equipments e
+       JOIN categories c ON c.id = e.category_id
+       LEFT JOIN inventory_audits ia ON ia.equipment_id = e.id AND ia.school_year = ?
+       ORDER BY c.id ASC, e.code ASC`,
+      [schoolYear]
+    );
+    const stMap: Record<string, string> = {
+      MATCH: "Đủ / Tốt",
+      MISSING: "Thiếu",
+      DAMAGED: "Hư hỏng",
+    };
+    for (const r of rows) {
+      const exp = Number(r.total_qty ?? 0);
+      const act = r.actual_qty !== null && r.actual_qty !== undefined ? Number(r.actual_qty) : "";
+      const diff = typeof act === "number" ? act - exp : "";
+      lines.push(
+        [
+          r.code,
+          r.name,
+          r.category_name,
+          r.unit,
+          exp,
+          act,
+          diff,
+          r.status ? stMap[String(r.status)] || r.status : "Chưa kiểm kê",
+          r.audited_by || "",
+          r.audited_at || "",
+          r.note || "",
+        ]
+          .map(csvCell)
+          .join(",")
+      );
+    }
+  } else if (type === "borrows") {
     filename = "so-muon-tra-thiet-bi.csv";
     lines.push(
       [
