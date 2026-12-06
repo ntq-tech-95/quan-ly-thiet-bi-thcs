@@ -39,6 +39,10 @@ export async function POST(request: Request) {
       if (!keepCategories) {
         db.exec("DELETE FROM categories;");
       }
+      // Also remove default demo accounts except the currently signed-in admin
+      db.prepare(
+        "DELETE FROM users WHERE username IN ('admin', 'thietbi', 'giaovien', 'gvtoantin') AND id != ?"
+      ).run(user.id);
       db.exec("COMMIT");
     } catch (innerErr) {
       db.exec("ROLLBACK");

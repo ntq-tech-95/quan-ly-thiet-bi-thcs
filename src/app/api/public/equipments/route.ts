@@ -48,9 +48,16 @@ export async function GET(request: Request) {
     myRequests = hydrateBorrowRequests(rows);
   }
 
+  const demoRows = db
+    .prepare(
+      "SELECT username FROM users WHERE username IN ('admin', 'thietbi', 'giaovien')"
+    )
+    .all() as Array<{ username: string }>;
+
   return NextResponse.json({
     schoolName: schoolRow?.value || "Trường THCS Nhơn Ninh - Phân Hiệu 2",
     publicAutoApprove: (autoApproveRow?.value || "true") === "true",
+    demoUsernames: demoRows.map((r) => r.username),
     categories,
     equipments,
     myRequests,

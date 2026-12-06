@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, FlaskConical, Lock, User as UserIcon, ShieldCheck, Wrench, GraduationCap } from "lucide-react";
 import type { User } from "@/lib/types";
 
@@ -34,10 +34,22 @@ const DEMO_ACCOUNTS = [
 ];
 
 export default function LoginView({ onLoginSuccess, onBackToQuickBorrow }: LoginViewProps) {
-  const [username, setUsername] = useState("thietbi");
-  const [password, setPassword] = useState("123456");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [availableDemos, setAvailableDemos] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    fetch("/api/public/equipments")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && Array.isArray(d.demoUsernames)) {
+          setAvailableDemos(d.demoUsernames);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -145,35 +157,37 @@ export default function LoginView({ onLoginSuccess, onBackToQuickBorrow }: Login
             </button>
           </form>
 
-          <div className="mt-6 pt-5 border-t border-slate-100">
-            <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-3">
-              Chọn nhanh tài khoản dùng thử (mật khẩu: 123456)
-            </p>
-            <div className="space-y-2">
-              {DEMO_ACCOUNTS.map((acc) => {
-                const Icon = acc.icon;
-                return (
-                  <button
-                    key={acc.username}
-                    type="button"
-                    onClick={() => fillDemo(acc.username)}
-                    className={`w-full flex items-center gap-3 p-2.5 rounded-xl border text-left transition cursor-pointer ${acc.color}`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold leading-tight">
-                        {acc.label}{" "}
-                        <span className="font-mono text-xs opacity-75">
-                          ({acc.username})
-                        </span>
+          {availableDemos.length > 0 && (
+            <div className="mt-6 pt-5 border-t border-slate-100">
+              <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-3">
+                Chọn nhanh tài khoản dùng thử (mật khẩu: 123456)
+              </p>
+              <div className="space-y-2">
+                {DEMO_ACCOUNTS.filter((acc) => availableDemos.includes(acc.username)).map((acc) => {
+                  const Icon = acc.icon;
+                  return (
+                    <button
+                      key={acc.username}
+                      type="button"
+                      onClick={() => fillDemo(acc.username)}
+                      className={`w-full flex items-center gap-3 p-2.5 rounded-xl border text-left transition cursor-pointer ${acc.color}`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-semibold leading-tight">
+                          {acc.label}{" "}
+                          <span className="font-mono text-xs opacity-75">
+                            ({acc.username})
+                          </span>
+                        </div>
+                        <div className="text-xs opacity-80 truncate">{acc.desc}</div>
                       </div>
-                      <div className="text-xs opacity-80 truncate">{acc.desc}</div>
-                    </div>
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         <p className="text-center text-xs text-slate-500 mt-4">
