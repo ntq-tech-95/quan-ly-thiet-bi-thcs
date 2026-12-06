@@ -1,13 +1,13 @@
 import fs from "node:fs";
 import { NextResponse } from "next/server";
 import { getDb, getDbPath } from "@/lib/db";
-import { canManageInventory, getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
 
 export async function GET() {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (!canManageInventory(user.role)) {
-    return NextResponse.json({ error: "Không có quyền tải bản sao lưu CSDL" }, { status: 403 });
+  if (user.role !== "ADMIN") {
+    return NextResponse.json({ error: "Chỉ Admin mới có quyền tải bản sao lưu CSDL" }, { status: 403 });
   }
 
   try {

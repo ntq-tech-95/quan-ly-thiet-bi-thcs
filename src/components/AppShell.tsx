@@ -130,7 +130,10 @@ export default function AppShell() {
       fetch("/api/maintenance"),
       fetch("/api/system/update"),
     ];
-    const canManage = currentUser.role === "ADMIN" || currentUser.role === "STAFF";
+    const canManage =
+      currentUser.role === "ADMIN" ||
+      currentUser.role === "PRINCIPAL" ||
+      currentUser.role === "STAFF";
     if (canManage) {
       reqs.push(fetch("/api/users"));
     }
@@ -402,6 +405,8 @@ export default function AppShell() {
               </div>
               <div className="text-[11px] text-slate-500">
                 {user.role === "ADMIN"
+                  ? "Admin (Quyền cao nhất)"
+                  : user.role === "PRINCIPAL"
                   ? "Ban Giám hiệu"
                   : user.role === "STAFF"
                   ? "Cán bộ Thiết bị"

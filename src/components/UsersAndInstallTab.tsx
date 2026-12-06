@@ -80,7 +80,8 @@ export default function UsersAndInstallTab({
   onToast,
 }: UsersAndInstallTabProps) {
   const isAdmin = user.role === "ADMIN";
-  const canManage = user.role === "ADMIN" || user.role === "STAFF";
+  const canManage =
+    user.role === "ADMIN" || user.role === "PRINCIPAL" || user.role === "STAFF";
 
   const [showUserModal, setShowUserModal] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -88,7 +89,7 @@ export default function UsersAndInstallTab({
     username: "",
     full_name: "",
     password: "",
-    role: "TEACHER" as "ADMIN" | "STAFF" | "TEACHER",
+    role: "TEACHER" as "ADMIN" | "PRINCIPAL" | "STAFF" | "TEACHER",
     department: "Tổ Khoa học Tự nhiên (KHTN)",
     email: "",
     phone: "",
@@ -449,7 +450,7 @@ export default function UsersAndInstallTab({
           </div>
         </div>
 
-        {canManage && (
+        {isAdmin && (
           <form
             onSubmit={handleSaveSettings}
             className="pt-4 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-3.5"
@@ -617,8 +618,8 @@ export default function UsersAndInstallTab({
           </form>
         </div>
 
-        {/* Backup & Clean Demo Data */}
-        {canManage && (
+        {/* Backup & Clean Demo Data (Admin only) */}
+        {isAdmin && (
           <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3 flex flex-col justify-between">
             <div className="space-y-2.5">
               <div className="flex items-center gap-2.5">
@@ -889,6 +890,8 @@ export default function UsersAndInstallTab({
                       <span
                         className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
                           u.role === "ADMIN"
+                            ? "bg-rose-50 text-rose-700 border border-rose-200"
+                            : u.role === "PRINCIPAL"
                             ? "bg-indigo-50 text-indigo-700"
                             : u.role === "STAFF"
                             ? "bg-blue-50 text-blue-700"
@@ -896,6 +899,8 @@ export default function UsersAndInstallTab({
                         }`}
                       >
                         {u.role === "ADMIN"
+                          ? "Admin"
+                          : u.role === "PRINCIPAL"
                           ? "Ban Giám hiệu"
                           : u.role === "STAFF"
                           ? "Cán bộ Thiết bị"
@@ -1065,14 +1070,19 @@ export default function UsersAndInstallTab({
                     onChange={(e) =>
                       setUserForm({
                         ...userForm,
-                        role: e.target.value as "ADMIN" | "STAFF" | "TEACHER",
+                        role: e.target.value as
+                          | "ADMIN"
+                          | "PRINCIPAL"
+                          | "STAFF"
+                          | "TEACHER",
                       })
                     }
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
                   >
                     <option value="TEACHER">Giáo viên</option>
                     <option value="STAFF">Cán bộ Thiết bị</option>
-                    <option value="ADMIN">Ban Giám hiệu (Admin)</option>
+                    <option value="PRINCIPAL">Ban Giám hiệu</option>
+                    <option value="ADMIN">Admin (Quyền cao nhất)</option>
                   </select>
                 </div>
                 <div>

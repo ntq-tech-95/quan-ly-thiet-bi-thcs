@@ -30,7 +30,8 @@ export default function MaintenanceTab({
   onRefresh,
   onToast,
 }: MaintenanceTabProps) {
-  const canManage = user.role === "ADMIN" || user.role === "STAFF";
+  const canManage =
+    user.role === "ADMIN" || user.role === "PRINCIPAL" || user.role === "STAFF";
   const [showReportModal, setShowReportModal] = useState(false);
   const [editLog, setEditLog] = useState<MaintenanceLog | null>(null);
   const [saving, setSaving] = useState(false);

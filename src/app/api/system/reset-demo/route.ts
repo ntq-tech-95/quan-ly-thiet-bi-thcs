@@ -8,7 +8,7 @@ export async function POST(request: Request) {
   if (!user) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
   if (user.role !== "ADMIN") {
     return NextResponse.json(
-      { error: "Chỉ Ban Giám hiệu (Admin) mới được phép xóa dữ liệu mẫu" },
+      { error: "Chỉ Admin mới được phép xóa dữ liệu mẫu" },
       { status: 403 }
     );
   }

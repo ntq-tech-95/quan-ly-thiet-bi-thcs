@@ -1,4 +1,4 @@
-export type UserRole = "ADMIN" | "STAFF" | "TEACHER";
+export type UserRole = "ADMIN" | "PRINCIPAL" | "STAFF" | "TEACHER";
 export type EquipmentType = "REUSABLE" | "CONSUMABLE";
 export type EquipmentCondition = "GOOD" | "MAINTENANCE" | "BROKEN" | "DISPOSED";
 export type BorrowStatus = "PENDING" | "APPROVED" | "RETURNED" | "REJECTED";

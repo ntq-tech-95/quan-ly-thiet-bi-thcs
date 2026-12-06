@@ -3,7 +3,7 @@ import path from "node:path";
 import { execSync } from "node:child_process";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-import { canManageInventory, getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
 
 function getAppVersion(): string {
   try {
@@ -141,7 +141,7 @@ export async function GET(request: Request) {
     changelog,
     source,
     statusNote,
-    canAutoPull: Boolean(gitRemote) && canManageInventory(user.role),
+    canAutoPull: Boolean(gitRemote) && user.role === "ADMIN",
     gitInfo: {
       branch: gitBranch,
       commit: gitCommit,
@@ -196,8 +196,11 @@ export async function POST(request: Request) {
     }
 
     if (action === "save_settings") {
-      if (!canManageInventory(user.role)) {
-        return NextResponse.json({ error: "Không có quyền lưu cấu hình" }, { status: 403 });
+      if (user.role !== "ADMIN") {
+        return NextResponse.json(
+          { error: "Chỉ Admin mới có quyền lưu cấu hình hệ thống" },
+          { status: 403 }
+        );
       }
       if (typeof body.schoolName === "string" && body.schoolName.trim()) {
         setSetting("school_name", body.schoolName.trim());
@@ -221,7 +224,7 @@ export async function POST(request: Request) {
       const gitRemote = runGit("git remote get-url origin");
       const gitBranch = runGit("git rev-parse --abbrev-ref HEAD");
 
-      if (gitRemote && gitBranch && canManageInventory(user.role)) {
+      if (gitRemote && gitBranch && user.role === "ADMIN") {
         const pullOut = runGit(`git pull --ff-only origin ${gitBranch}`);
         if (pullOut === null) {
           return NextResponse.json(

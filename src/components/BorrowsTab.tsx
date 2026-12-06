@@ -49,7 +49,8 @@ export default function BorrowsTab({
   onRefresh,
   onToast,
 }: BorrowsTabProps) {
-  const canManage = user.role === "ADMIN" || user.role === "STAFF";
+  const canManage =
+    user.role === "ADMIN" || user.role === "PRINCIPAL" || user.role === "STAFF";
   const [statusFilter, setStatusFilter] = useState("");
   const [query, setQuery] = useState("");
   const [showCreateModal, setShowCreateModal] = useState(false);

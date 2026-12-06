@@ -12,10 +12,10 @@ interface LoginViewProps {
 const DEMO_ACCOUNTS = [
   {
     username: "admin",
-    label: "Ban Giám hiệu",
-    desc: "Toàn quyền + Quản lý tài khoản",
+    label: "Admin (Quyền cao nhất)",
+    desc: "Toàn quyền hệ thống + Quản lý tài khoản",
     icon: ShieldCheck,
-    color: "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100",
+    color: "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100",
   },
   {
     username: "thietbi",

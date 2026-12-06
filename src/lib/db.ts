@@ -28,7 +28,7 @@ function initializeSchema(db: DatabaseSync) {
       full_name TEXT NOT NULL,
       email TEXT DEFAULT '',
       password_hash TEXT NOT NULL,
-      role TEXT NOT NULL CHECK(role IN ('ADMIN', 'STAFF', 'TEACHER')),
+      role TEXT NOT NULL CHECK(role IN ('ADMIN', 'PRINCIPAL', 'STAFF', 'TEACHER')),
       department TEXT DEFAULT '',
       phone TEXT DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
@@ -108,6 +108,40 @@ function initializeSchema(db: DatabaseSync) {
     );
   `);
 
+  // Safe migration: upgrade users table CHECK constraint to include PRINCIPAL role
+  const userTableMeta = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'")
+    .get() as { sql?: string } | undefined;
+  if (userTableMeta?.sql && !userTableMeta.sql.includes("PRINCIPAL")) {
+    db.exec("PRAGMA foreign_keys = OFF;");
+    db.exec("BEGIN IMMEDIATE;");
+    try {
+      db.exec(`
+        CREATE TABLE users_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          username TEXT UNIQUE NOT NULL,
+          full_name TEXT NOT NULL,
+          email TEXT DEFAULT '',
+          password_hash TEXT NOT NULL,
+          role TEXT NOT NULL CHECK(role IN ('ADMIN', 'PRINCIPAL', 'STAFF', 'TEACHER')),
+          department TEXT DEFAULT '',
+          phone TEXT DEFAULT '',
+          created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+        );
+        INSERT INTO users_new (id, username, full_name, email, password_hash, role, department, phone, created_at)
+        SELECT id, username, full_name, email, password_hash, role, department, phone, created_at FROM users;
+        DROP TABLE users;
+        ALTER TABLE users_new RENAME TO users;
+      `);
+      db.exec("COMMIT;");
+    } catch (err) {
+      db.exec("ROLLBACK;");
+      throw err;
+    } finally {
+      db.exec("PRAGMA foreign_keys = ON;");
+    }
+  }
+
   // Safe migrations for existing databases
   const cols = db.prepare("PRAGMA table_info(borrow_requests)").all() as Array<{ name: string }>;
   const colNames = new Set(cols.map((c) => c.name));
@@ -148,12 +182,12 @@ function seedIfEmpty(db: DatabaseSync) {
   `);
   insertUser.run(
     "admin",
-    "Nguyễn Văn Minh",
-    "minh.nv@thcs.edu.vn",
+    "Quản trị viên hệ thống",
+    "admin@thcs-nhonninh.edu.vn",
     defaultPass,
     "ADMIN",
-    "Ban Giám hiệu THCS",
-    "0912345678"
+    "Quản trị hệ thống (NTQ - TECH)",
+    ""
   );
   insertUser.run(
     "thietbi",

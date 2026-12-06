@@ -27,7 +27,7 @@ export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
   if (user.role !== "ADMIN") {
-    return NextResponse.json({ error: "Chỉ Ban giám hiệu (Admin) mới được tạo tài khoản" }, { status: 403 });
+    return NextResponse.json({ error: "Chỉ Admin mới được tạo tài khoản" }, { status: 403 });
   }
 
   try {
@@ -36,7 +36,9 @@ export async function POST(request: Request) {
     const fullName = String(body.full_name || "").trim();
     const password = String(body.password || "").trim();
     const email = String(body.email || "").trim();
-    const role = ["ADMIN", "STAFF", "TEACHER"].includes(body.role) ? body.role : "TEACHER";
+    const role = ["ADMIN", "PRINCIPAL", "STAFF", "TEACHER"].includes(body.role)
+      ? body.role
+      : "TEACHER";
     const department = String(body.department || "").trim();
     const phone = String(body.phone || "").trim();
 

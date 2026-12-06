@@ -51,7 +51,8 @@ export default function EquipmentsTab({
   onQuickReportIssue,
   onToast,
 }: EquipmentsTabProps) {
-  const canManage = user.role === "ADMIN" || user.role === "STAFF";
+  const canManage =
+    user.role === "ADMIN" || user.role === "PRINCIPAL" || user.role === "STAFF";
   const [catFilter, setCatFilter] = useState("");
   const [condFilter, setCondFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");

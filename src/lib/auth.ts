@@ -45,6 +45,10 @@ export async function getCurrentUser(): Promise<User | null> {
   return row ?? null;
 }
 
+export function isAdmin(role: string): boolean {
+  return role === "ADMIN";
+}
+
 export function canManageInventory(role: string): boolean {
-  return role === "ADMIN" || role === "STAFF";
+  return role === "ADMIN" || role === "PRINCIPAL" || role === "STAFF";
 }
