@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { createRequire } from "node:module";
+import type { DatabaseSync } from "node:sqlite";
 import { Pool, type PoolClient } from "pg";
 import { hashPassword } from "./crypto";
 
@@ -107,7 +108,9 @@ function wrapPg(runner: Pool | PoolClient): DbClient {
 
 function getSqliteInstance(): DatabaseSync {
   if (!globalThis.__eduequipSqlite) {
-    globalThis.__eduequipSqlite = new DatabaseSync(getDbPath());
+    const req = createRequire(import.meta.url);
+    const mod = req("node:sqlite") as { DatabaseSync: new (loc: string) => DatabaseSync };
+    globalThis.__eduequipSqlite = new mod.DatabaseSync(getDbPath());
   }
   return globalThis.__eduequipSqlite;
 }
@@ -120,8 +123,9 @@ function getPgPool(): Pool {
     globalThis.__eduequipPgPool = new Pool({
       connectionString: connStr,
       ssl: isLocal ? false : { rejectUnauthorized: false },
-      max: 10,
+      max: process.env.VERCEL ? 5 : 10,
       idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 10000,
     });
   }
   return globalThis.__eduequipPgPool;
