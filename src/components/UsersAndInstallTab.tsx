@@ -903,7 +903,7 @@ export default function UsersAndInstallTab({
               <p className="text-[11px] text-slate-500 bg-slate-50 p-2 rounded-lg border border-slate-200/80 break-all">
                 Link tự chạy 17h hằng ngày (gắn vào cron-job.org):{" "}
                 <code className="text-slate-700">
-                  {(customShareUrl || "https://thietbithcs.onrender.com").replace(/\/$/, "")}
+                  {(customShareUrl || "https://thietbithcs.vercel.app").replace(/\/$/, "")}
                   /api/system/remind?key={updateInfo.settings.cronRemindKey}
                 </code>
               </p>
